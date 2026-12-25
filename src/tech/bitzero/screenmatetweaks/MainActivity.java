@@ -47,6 +47,10 @@ public class MainActivity extends Activity {
                 + "Android on this screen saves window positions but never applies them. Apps opened from the "
                 + "launcher, and the call screen, are reopened with their last freeform position; fullscreen apps "
                 + "are left alone."));
+        root.addView(feature("calloverlay", "Call overlay",
+                "Show calls in a small overlay instead of the full call screen\n"
+                + "A pill with the caller, answer, end, mute and keypad buttons, which you can drag anywhere. "
+                + "Its expand button opens the full call screen."));
         fixStatus = new TextView(this);
         fixStatus.setTextIsSelectable(true);
         root.addView(fixStatus);

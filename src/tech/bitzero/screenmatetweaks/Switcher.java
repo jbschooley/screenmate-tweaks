@@ -61,7 +61,7 @@ final class Switcher {
 
     // Keeps one LockWatch running and restarts it if it dies. mksh opens exec'd fds close-on-exec, so the lock
     // fd has to be handed to flock explicitly (9>&9). The APK path is looked up each time; it changes on update.
-    // Arguments are the daemon's features ("bt", "btlog", "windows").
+    // Arguments are the daemon's features ("bt", "btlog", "windows", "callui").
     // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
     static final String WATCH_SCRIPT = """
             #!/system/bin/sh
@@ -91,13 +91,21 @@ final class Switcher {
     static String features(Context c) {
         boolean bt = prefs(c).getBoolean("lockwatch", false);
         return ((bt ? "bt " : "") + (bt && prefs(c).getBoolean("lockwatchlog", false) ? "btlog " : "")
-                + (prefs(c).getBoolean("windows", false) ? "windows" : "")).trim();
+                + (prefs(c).getBoolean("windows", false) ? "windows " : "")
+                + (prefs(c).getBoolean("calloverlay", false) ? "callui" : "")).trim();
     }
 
-    /** Restarts the daemon with the current switches, or just stops it when both are off. */
+    /**
+     * Restarts the daemon with the current switches, or just stops it when all are off. Also grants or
+     * withdraws the call overlay's app-ops: MANAGE_ONGOING_CALLS makes Telecom bind CallOverlay,
+     * SYSTEM_ALERT_WINDOW lets it draw.
+     */
     static String startWatch(Context c, int authWaitMs) throws Exception {
         String f = features(c);
-        return shell(c, STOP_WATCH + (f.isEmpty() ? "echo stopped"
+        String mode = prefs(c).getBoolean("calloverlay", false) ? "allow" : "default";
+        String ops = "for op in MANAGE_ONGOING_CALLS SYSTEM_ALERT_WINDOW; do appops set --user "
+                + android.os.Process.myUid() / 100000 + " " + c.getPackageName() + " $op " + mode + "; done; ";
+        return shell(c, ops + STOP_WATCH + (f.isEmpty() ? "echo stopped"
                 : detachedCommand(WATCH_SCRIPT, DIR + "/lockwatch.sh", f, "/dev/null")), authWaitMs);
     }
 

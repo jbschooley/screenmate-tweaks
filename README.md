@@ -1,6 +1,6 @@
 # Screenmate Tweaks
 
-Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen. It does three things:
+Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen. It does four things:
 
 1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
    flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
@@ -11,6 +11,8 @@ Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen
 3. **Freeform window keeper (optional, off by default).** Android on this screen saves each app's
    freeform window position but never applies it. The keeper reopens apps you left in freeform in
    freeform, where they were. Apps you left fullscreen open fullscreen.
+4. **Call overlay (optional, off by default).** Calls show in a small draggable pill (caller, answer,
+   end, mute, keypad) instead of the dialer's call screen, which stays one tap away.
 
 Tested on one Screenmate One in a Model Y, firmware 1.1.1 (Android 14 Automotive, build
 `AP2A.240805.005.S4`, `eng.tdrk.20261222.122853`). Nothing here comes from Screenmate or Teslogic.
@@ -76,15 +78,34 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   Android would open it.
 - If the daemon dies, Android drops the controller and launches behave as normal again.
 
+### Call overlay
+
+- `CallOverlay.java` is a non-UI `InCallService`. Telecom binds one for any app holding the
+  `MANAGE_ONGOING_CALLS` app-op (`signature|appop`), so the switch grants it, and
+  `SYSTEM_ALERT_WINDOW` for the window, with `appops set` through the root shell. Turning the switch
+  off sets both back to default. Calls from the phone over Bluetooth come through Telecom like any
+  other (`HfpClientConnectionService`).
+- The pill is a `TYPE_APPLICATION_OVERLAY` window, bottom centre by default. Dragging it by its text
+  moves it, and the position is kept. It shows the contact name Telecom matched, else the network's
+  caller name, else the number; and the state or call time.
+- The pill and keypad use the Screenmate dashboard's transparency (`screenmate_dashboard_transparency_dark`
+  or `_light` in global settings, picked by night mode), turned into an alpha the way the dashboard does it.
+- With the switch on, the window keeper cancels every start of the dialer's call screen. The pill's
+  expand button launches the app's own `ShowCallScreen`; the keeper intercepts that and opens the
+  call screen itself (as uid 1000 it may start the dialer's non-exported activity), in freeform if
+  it was left in freeform.
+- If the daemon isn't running, the stock call screen isn't cancelled and shows as before.
+
 ## Switches and Bluetooth watcher modes
 
-The app has three switches, all off by default:
+The app has four switches, all off by default:
 
 | Switch | Off | On |
 |---|---|---|
 | Phone Bluetooth ("Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock") | No Bluetooth watching. | Watches the lock status, now and at every boot. |
 | Car state log ("Log car states"; greyed out while Phone Bluetooth is off) | Only disconnects, reconnects and errors are logged. | Also logs every change in lock status, gear, power state and phone connection. |
 | Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
+| Call overlay ("Show calls in a small overlay instead of the full call screen") | Stock call screen. | Calls show in the pill; the stock call screen opens only from its expand button. |
 
 Changing either switch restarts the daemon with the features that are on, or stops it when both are off.
 
@@ -259,6 +280,21 @@ Tested with the display back at its stock fullscreen default, using this app's o
 - In the car, incoming calls and calls started from the phone opened the call screen in freeform.
   **Not yet verified:** a call started from the screen.
 - Android's minimum freeform size (220 dp, 330 px on this screen) limits how small the call window gets.
+
+### Call overlay (2026-12-24 and 25)
+
+With fake calls from `test/calltest`, on the screen:
+
+- Telecom bound `CallOverlay` once the app-op was granted, and the stock call screen never opened.
+- Ringing: the pill showed the caller with expand, answer and end. Answer moved the call to active.
+- Active: a running call time, plus mute (Telecom muted; the status bar showed it), keypad (the tone
+  reached the call) and expand (the keeper opened the dialer's call screen, in freeform at its saved
+  size). End disconnected the call, the pill showed "Call ended" and closed, and so did the call screen.
+- The far end hanging up while ringing also ended cleanly.
+- With the dashboard transparency at 0.38 (dark), the pill looked as see-through as the dashboard
+  (by eye, not measured).
+- In the car (2026-12-25): real calls from the phone over Bluetooth and calls placed from the screen
+  both worked through the pill.
 
 ## Stop or remove
 

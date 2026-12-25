@@ -38,6 +38,8 @@ final class WindowKeeper extends IActivityController.Stub {
     // keyguard; drop a call with no valid account) and for_full_screen_intent (a no-op in this build).
     static final String CALL_SCREEN = "com.android.dialer/com.android.incallui.InCallActivity";
     static final int CALL_SCREEN_FLAGS = 0x10040000; // NEW_TASK | NO_USER_ACTION, as getIntent sets
+    // The call overlay's request for the full call screen (see ShowCallScreen).
+    static final String SHOW_CALL_SCREEN = "tech.bitzero.screenmatetweaks/.ShowCallScreen";
 
     // component (flattenToShortString) -> {left, top, right, bottom}; present = left in freeform.
     final Map<String, int[]> freeform = new ConcurrentHashMap<>();
@@ -45,13 +47,19 @@ final class WindowKeeper extends IActivityController.Stub {
     private final Object atm;
     private final Method getTasks, startActivityAsUser;
     private final int user;
+    private final boolean redirect, hideCallScreen;
     private final ExecutorService launcher = Executors.newSingleThreadExecutor();
     private volatile String ownLaunch;
     private volatile long ownLaunchAt;
 
-    /** store: opened read/write by the root shell side before the uid drop, so it stays writable. */
-    WindowKeeper(FileChannel store) throws Exception {
+    /**
+     * store: opened read/write by the root shell side before the uid drop, so it stays writable.
+     * redirect: reopen freeform apps in freeform. hideCallScreen: the call overlay shows calls instead.
+     */
+    WindowKeeper(FileChannel store, boolean redirect, boolean hideCallScreen) throws Exception {
         this.store = store;
+        this.redirect = redirect;
+        this.hideCallScreen = hideCallScreen;
         atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
         getTasks = find(atm, "getTasks", 4);
         startActivityAsUser = find(atm, "startActivityAsUser", 12);
@@ -73,6 +81,16 @@ final class WindowKeeper extends IActivityController.Stub {
                 ownLaunch = null;
                 return true;
             }
+            if (key.equals(SHOW_CALL_SCREEN)) { // the overlay's expand button: open the real one
+                ComponentName call = ComponentName.unflattenFromString(CALL_SCREEN);
+                int[] cb = redirect ? freeform.get(CALL_SCREEN) : null;
+                ownLaunch = CALL_SCREEN;
+                ownLaunchAt = SystemClock.uptimeMillis();
+                launcher.execute(() -> relaunch(call, cb));
+                return false;
+            }
+            if (hideCallScreen && key.equals(CALL_SCREEN)) return false;
+            if (!redirect) return true;
             int[] b = freeform.get(key);
             if (!shouldRedirect(key, intent.getAction(), intent.getCategories(), intent.getData(), b)) return true;
             ownLaunch = key;
@@ -106,7 +124,7 @@ final class WindowKeeper extends IActivityController.Stub {
                 ? new Intent(Intent.ACTION_MAIN).setComponent(c).addFlags(CALL_SCREEN_FLAGS)
                 : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        try {
+        if (b != null) try {
             ActivityOptions o = ActivityOptions.makeBasic().setLaunchBounds(new Rect(b[0], b[1], b[2], b[3]));
             ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, FREEFORM);
             int rc = start(i, o.toBundle());
@@ -115,7 +133,8 @@ final class WindowKeeper extends IActivityController.Stub {
         } catch (Throwable t) {
             LockWatch.log("windows: freeform open of " + key + " failed: " + t);
         }
-        // The tap was cancelled, so the app must still open: fall back to a plain launch.
+        // The tap was cancelled, so the app must still open: fall back to a plain launch (also the way to
+        // open the call screen when it has no freeform bounds).
         try {
             ownLaunch = key;
             ownLaunchAt = SystemClock.uptimeMillis();
@@ -132,6 +151,7 @@ final class WindowKeeper extends IActivityController.Stub {
 
     /** Called from the daemon loop: record the current freeform apps and their bounds. */
     void poll() throws Exception {
+        if (!redirect) return;
         boolean changed = false;
         for (Object t : (List<?>) getTasks.invoke(atm, 100, false, false, -1)) {
             // Key by the component the launcher sends (baseIntent). realActivity is the alias target, e.g.

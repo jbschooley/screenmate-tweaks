@@ -11,7 +11,7 @@ import java.util.Date;
 
 /**
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
- * Arguments pick the features: "bt" (with "btlog" to log car states) and/or "windows".
+ * Arguments pick the features: "bt" (with "btlog" to log car states), "windows" and "callui".
  * bt: logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
  * the phone (Screenmate's preferred audio source) while the car is walk-away locked, and reconnects it on
  * unlock (nothing else does: the screen only connects the phone at boot).
@@ -29,11 +29,11 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
 
     public static void main(String[] args) throws Exception {
         java.util.List<String> features = java.util.Arrays.asList(args);
-        boolean bt = features.contains("bt"), windows = features.contains("windows");
+        boolean bt = features.contains("bt"), windows = features.contains("windows"), callui = features.contains("callui");
         boolean logStates = features.contains("btlog"); // actions and errors are logged either way
         Looper.prepareMainLooper(); // BluetoothAdapter's Handler needs one
         // Opened while still root: after the uid drop, /data/local/tmp (shell-owned) can't be opened anew.
-        java.nio.channels.FileChannel store = windows
+        java.nio.channels.FileChannel store = windows || callui
                 ? new java.io.RandomAccessFile(WINDOWS_STORE, "rw").getChannel() : null;
         // Bluetooth only accepts disconnect() from the active user with BLUETOOTH_PRIVILEGED or the system uid;
         // root (user 0) fails its user check. The log fd was opened by the root shell, so it stays writable.
@@ -48,7 +48,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
             adapter = BluetoothAdapter.getDefaultAdapter();
         }
-        WindowKeeper keeper = windows ? new WindowKeeper(store) : null;
+        WindowKeeper keeper = windows || callui ? new WindowKeeper(store, windows, callui) : null;
 
         String last = null, lastError = null, lastLock = null;
         long lastDisconnect = 0, lastBtCheck = 0;
