@@ -1,0 +1,41 @@
+# Changelog
+
+## 1.2.2 (2026-12-25)
+
+- The Bluetooth watcher now goes by the car's power state instead of the lock status: it disconnects
+  your phone when the car powers off and reconnects it when the car wakes up. It works whether or not
+  Walk-Away Door Lock is on. The lock-based trigger is gone.
+- It remembers that it disconnected your phone, so it still reconnects after the watcher restarts.
+- Fixed the phone being disconnected over and over, every 30 seconds, while it stayed near the car.
+- The watcher picks the car's signals back up after car_service restarts.
+- The app and README now call the device "Screenmate" instead of "screen".
+- Release notes on GitHub now come from this changelog.
+
+## 1.2.1 (2026-12-25)
+
+- Your phone is disconnected on any lock from outside the car (key card, walk-away, phone key or the
+  Tesla app), not only on a walk-away lock.
+- Uses less CPU: the car pushes lock changes to the watcher instead of the watcher asking every 2 seconds.
+
+## 1.2.0 (2026-12-25)
+
+- New call overlay: a small pill you can drag anywhere, with answer, end, mute, keypad and a button to
+  open the full call screen. It sticks to the nearest edge, the keypad opens away from that edge, and it
+  follows Screenmate's dashboard transparency setting.
+
+## 1.1.0 (2026-12-24)
+
+- Renamed to Screenmate Tweaks, with a new package name and signing key. Uninstall the old app before
+  installing this one.
+- Your phone reconnects when you unlock the car.
+- Much less Bluetooth log spam.
+- New window keeper: apps you put in freeform windows reopen there, including the call screen.
+- Settings are grouped, and the calibration file is picked from a dropdown.
+- New app icon.
+- A switch for the car state log.
+- Releases are signed and built on GitHub.
+
+## 1.0 (2026-12-24)
+
+- First release: a switch for the Wi-Fi calibration file, applied again at every boot, and a watcher that
+  disconnects your phone's Bluetooth when the car locks as you walk away.

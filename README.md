@@ -204,6 +204,9 @@ from the repository secrets `KEYSTORE_B64` (the keystore, base64) and `KEYSTORE_
 Pushing a `v*` tag publishes the APK as a GitHub release. A manual run of the workflow only builds, and
 keeps the APK as a run artifact.
 
+The release notes are the tag's section of `CHANGELOG.md` (`## 1.2.3` for `v1.2.3`). Move the
+`## Unreleased` notes under the new version before tagging; the release fails if the section is missing.
+
 ## Tests
 
 - `test/tech/bitzero/screenmatetweaks/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
