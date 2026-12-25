@@ -69,10 +69,12 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         lastBtCheck = now;
                     }
                     lastLock = lock;
-                    String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
-                            + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
-                    if (logStates && !state.equals(last)) log(state);
-                    last = state;
+                    if (logStates) { // gear and power are read only for this log
+                        String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
+                                + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
+                        if (!state.equals(last)) log(state);
+                        last = state;
+                    }
                     if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
                         lastDisconnect = now;
                         Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);

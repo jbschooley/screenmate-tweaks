@@ -47,7 +47,8 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   one of them can be read from a root shell with
   `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
-  It polls `VCSEC_vehicleLockStatus2`, `DI_gear` and `VCFRONT_vehiclePowerState` every 2 s. It asks
+  It polls `VCSEC_vehicleLockStatus2` every 2 s, and `DI_gear` and `VCFRONT_vehiclePowerState` only
+  while the car state log is on. It asks
   Bluetooth for the phone's state only when the lock status changes, and every 30 s while locked
   from outside, because the framework logs every such query.
 - Disconnecting a single Bluetooth device needs the system uid: Android's Bluetooth service rejects
