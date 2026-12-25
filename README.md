@@ -50,8 +50,8 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   It gets the lock status pushed from `car_service` (Teslogic's vendor property `0x214004bc`, the one
   Screenmate's own lock button subscribes to), and falls back to polling `VCSEC_vehicleLockStatus2` every
   2 s while that fails, retrying the subscription every 30 s (car_service restarts when the Vehicle HAL
-  crashes). Gear (`DI_gear`) and power state (`VCFRONT_vehiclePowerState`) are polled every 2 s,
-  and only while the car state log is on. Idle, the daemon used 0.09 s of CPU per 30 s, against 1.18 s
+  crashes). The power state (`VCFRONT_vehiclePowerState`, property `0x21400424`) is pushed the same way.
+  Gear (`DI_gear`) is polled every 2 s, and only while the car state log is on. Idle, the daemon used 0.09 s of CPU per 30 s, against 1.18 s
   when it started three `dumpsys` processes every 2 s. It asks
   Bluetooth for the phone's state only when the lock status changes, and every 30 s while locked
   from outside, because the framework logs every such query.
@@ -148,8 +148,10 @@ While running, the watcher acts on the car's lock status. The values come from S
 - Once the car is unlocked after the watcher's disconnect, the watcher reconnects the phone. Nothing else
   would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
   testing. Locks 10 and 15 leave the phone as it is.
-- With the power trigger, `VCFRONT_vehiclePowerState` decides instead (polled every 2 s; it has no
-  `car_service` property to subscribe to). In the car it read 3 while on, 2 when idle (also when the car
+- With the power trigger, `VCFRONT_vehiclePowerState` decides instead. Nothing maps signal names to
+  property IDs, so `0x21400424` was found by snapshotting every vendor property while the power state went
+  1, 2, 1; it was the only one that followed. Reading all 2,475 properties in one go crashed the Vehicle
+  HAL once (car_service, the launcher and System UI restarted with it), so don't repeat that. In the car it read 3 while on, 2 when idle (also when the car
   shut itself off with the driver still sitting there), and 1 once nobody was using it. 1 disconnects at
   once and 2 or 3 reconnects. Getting out it went 1, 2, 1 within a minute, so the phone may drop and come
   back as the driver walks off. On three walk-aways power first reached 1

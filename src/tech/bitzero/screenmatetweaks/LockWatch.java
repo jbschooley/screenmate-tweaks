@@ -59,33 +59,35 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         }
         WindowKeeper keeper = windows || callui ? new WindowKeeper(store, windows, callui) : null;
 
-        LockEvents events = null;
+        CarEvents events = null;
         String last = null, lastError = null, lastLock = null, lastPower = null, subscribeError = null;
         long lastDisconnect = 0, lastBtCheck = 0, lastSubscribe = 0;
         boolean weDisconnected = false, connected = false;
         BluetoothDevice phone = null;
         while (true) {
+            long seen = 0; // events.version() this tick read, so a change during it wakes the next one
             try {
                 if (bt) {
                     long now = System.currentTimeMillis();
                     if (events != null && events.dead()) { // seen when the Vehicle HAL crashed and car_service restarted
-                        log("lock status: car_service died, polling get_signal until it is back");
+                        log("car_service died, polling get_signal until it is back");
                         events = null;
                     }
                     if (events == null && now - lastSubscribe >= RETRY_MS) {
                         lastSubscribe = now;
                         try {
-                            events = LockEvents.subscribe();
-                            log("lock status: car_service events, now " + events.lock());
+                            events = CarEvents.subscribe(CarEvents.LOCK, CarEvents.POWER);
+                            log("car_service events, now lock " + events.get(CarEvents.LOCK) + ", power " + events.get(CarEvents.POWER));
                             subscribeError = null;
                         } catch (Throwable t) { // logged once per distinct error; polling meanwhile
-                            String err = "lock status: polling get_signal, car_service subscription failed: " + t;
+                            String err = "polling get_signal, car_service subscription failed: " + t;
                             if (!err.equals(subscribeError)) log(err);
                             subscribeError = err;
                         }
                     }
-                    String lock = events != null ? events.lock() : signal(LOCK);
-                    String power = powerTrigger || logStates ? signal(POWER) : "?";
+                    if (events != null) seen = events.version();
+                    String lock = events != null ? events.get(CarEvents.LOCK) : signal(LOCK);
+                    String power = events != null ? events.get(CarEvents.POWER) : powerTrigger || logStates ? signal(POWER) : "?";
                     boolean off = powerTrigger ? POWER_OFF.equals(power) : DISCONNECT_LOCKS.contains(lock);
                     boolean on = powerTrigger ? POWERED_ON.contains(power) : UNLOCKED.contains(lock);
                     // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
@@ -125,7 +127,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                 lastError = err;
                 last = null;
             }
-            if (events != null) events.await(lastLock, POLL_MS); // wakes early on a lock change
+            if (events != null) events.await(seen, POLL_MS); // wakes early on a lock or power change
             else Thread.sleep(POLL_MS);
         }
     }
