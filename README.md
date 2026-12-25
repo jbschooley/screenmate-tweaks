@@ -107,7 +107,8 @@ The app has four switches, all off by default:
 
 | Switch | Off | On |
 |---|---|---|
-| Phone Bluetooth ("Disconnect my phone's Bluetooth when the car is locked from outside, and reconnect it on unlock") | No Bluetooth watching. | Watches the lock status, now and at every boot. |
+| Phone Bluetooth ("Disconnect my phone's Bluetooth when I leave the car, and reconnect it when I'm back") | No Bluetooth watching. | Watches the car, now and at every boot. |
+| Trigger (dropdown under it; greyed out while Phone Bluetooth is off) | — | **Lock** (default): lock from outside disconnects, unlock reconnects. **Power**: power state 1 (off) disconnects, 2 or 3 reconnects. |
 | Car state log ("Log car states"; greyed out while Phone Bluetooth is off) | Only disconnects, reconnects and errors are logged. | Also logs every change in lock status, gear, power state and phone connection. |
 | Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
 | Call overlay ("Show calls in a small overlay instead of the full call screen") | Stock call screen. | Calls show in the pill; the stock call screen opens only from its expand button. |
@@ -147,6 +148,12 @@ While running, the watcher acts on the car's lock status. The values come from S
 - Once the car is unlocked after the watcher's disconnect, the watcher reconnects the phone. Nothing else
   would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
   testing. Locks 10 and 15 leave the phone as it is.
+- With the power trigger, `VCFRONT_vehiclePowerState` decides instead (polled every 2 s; it has no
+  `car_service` property to subscribe to). In the car it read 3 while on, 2 when idle (also when the car
+  shut itself off with the driver still sitting there), and 1 once nobody was using it. 1 disconnects at
+  once and 2 or 3 reconnects. Getting out it went 1, 2, 1 within a minute, so the phone may drop and come
+  back as the driver walks off. On three walk-aways power first reached 1
+  19-85 s before the walk-away lock. It doesn't need Walk-Away Lock turned on. Experimental.
 - Disconnects, reconnects and errors are logged to `/data/local/tmp/lockwatch.log`. With the car state
   log on, every change in lock status, gear, power state or phone connection is too, one line each.
   Each line is synced, because the car can cut power without warning. An error is logged once per

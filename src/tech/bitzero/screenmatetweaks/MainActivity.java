@@ -23,6 +23,8 @@ public class MainActivity extends Activity {
     private Button apply;
     private TextView fixStatus, log;
     private android.widget.Switch stateLog;
+    private Spinner trigger;
+    private static final String[] TRIGGERS = {"lock", "power"};
     private int pad;
 
     @Override protected void onCreate(Bundle b) {
@@ -34,8 +36,28 @@ public class MainActivity extends Activity {
 
         root.addView(heading("Screenmate fixes"));
         root.addView(feature("lockwatch", "Phone Bluetooth",
-                "Disconnect my phone's Bluetooth when the car is locked from outside, and reconnect it on unlock\n"
+                "Disconnect my phone's Bluetooth when I leave the car, and reconnect it when I'm back\n"
                 + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
+        trigger = new Spinner(this);
+        ArrayAdapter<String> triggers = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new String[]{
+                "When the car is locked from outside (key card, walk-away, phone key, app); reconnect on unlock",
+                "When the car powers off, even with someone inside; reconnect when it wakes"});
+        triggers.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        trigger.setAdapter(triggers);
+        String savedTrigger = Switcher.prefs(this).getString("bttrigger", "lock");
+        trigger.setSelection(java.util.Arrays.asList(TRIGGERS).indexOf(savedTrigger));
+        trigger.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, android.view.View v, int i, long id) {
+                if (TRIGGERS[i].equals(Switcher.prefs(MainActivity.this).getString("bttrigger", "lock"))) return; // initial layout
+                Switcher.prefs(MainActivity.this).edit().putString("bttrigger", TRIGGERS[i]).apply();
+                restartWatch("Bluetooth trigger");
+            }
+
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        trigger.setPadding(3 * pad, 0, 0, 0); // under the Bluetooth switch it depends on
+        trigger.setEnabled(Switcher.prefs(this).getBoolean("lockwatch", false));
+        root.addView(trigger);
         stateLog = feature("lockwatchlog", "Car state log", "Log car states\n"
                 + "Every change in lock status, gear, power state and the phone's connection, one line each, to "
                 + Switcher.DIR + "/lockwatch.log. Disconnects, reconnects and errors are logged either way.");
@@ -102,11 +124,15 @@ public class MainActivity extends Activity {
         sw.setChecked(Switcher.prefs(this).getBoolean(key, false));
         sw.setOnCheckedChangeListener((v, on) -> {
             Switcher.prefs(this).edit().putBoolean(key, on).apply();
-            if (key.equals("lockwatch")) stateLog.setEnabled(on);
+            if (key.equals("lockwatch")) { stateLog.setEnabled(on); trigger.setEnabled(on); }
             show(fixStatus, (on ? "Turning on " : "Turning off ") + name + " …");
-            background(fixStatus, () -> show(fixStatus, name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
+            restartWatch(name);
         });
         return sw;
+    }
+
+    private void restartWatch(String name) {
+        background(fixStatus, () -> show(fixStatus, name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
     }
 
     @Override protected void onResume() {

@@ -11,7 +11,8 @@ import java.util.Date;
 
 /**
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
- * Arguments pick the features: "bt" (with "btlog" to log car states), "windows" and "callui".
+ * Arguments pick the features: "bt" (with "btlog" to log car states, "btpower" to trigger on the power state
+ * instead of the lock status), "windows" and "callui".
  * bt: logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
  * the phone (Screenmate's preferred audio source) while the car is locked from outside, and reconnects it on
  * unlock (nothing else does: the screen only connects the phone at boot).
@@ -26,6 +27,11 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
     static final java.util.Set<String> DISCONNECT_LOCKS = java.util.Set.of("2", "5", "8", "12");
     // Screenmate's own "unlocked" set (VcsecVehicleLockStatus): NFC, selective, BLE, UI, remote, crash, internal.
     static final java.util.Set<String> UNLOCKED = java.util.Set.of("1", "3", "4", "6", "7", "9", "11", "13", "14");
+    // Power trigger ("btpower"): VCFRONT_vehiclePowerState as seen in the car, 3 on, 2 idle (also when the car
+    // shuts off with you sitting in it), 1 off with nobody using it. 1 disconnects at once; 2 or 3 reconnects.
+    // Getting out it went 1, 2, 1 within a minute, so the phone may drop and come back as you walk off.
+    static final String POWER_OFF = "1";
+    static final java.util.Set<String> POWERED_ON = java.util.Set.of("2", "3");
     static final String WINDOWS_STORE = "/data/local/tmp/windows.txt";
     static final long POLL_MS = 2000, RETRY_MS = 30000;
 
@@ -33,6 +39,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         java.util.List<String> features = java.util.Arrays.asList(args);
         boolean bt = features.contains("bt"), windows = features.contains("windows"), callui = features.contains("callui");
         boolean logStates = features.contains("btlog"); // actions and errors are logged either way
+        boolean powerTrigger = features.contains("btpower"); // else the lock status triggers
         Looper.prepareMainLooper(); // BluetoothAdapter's Handler needs one
         // Opened while still root: after the uid drop, /data/local/tmp (shell-owned) can't be opened anew.
         java.nio.channels.FileChannel store = windows || callui
@@ -53,7 +60,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         WindowKeeper keeper = windows || callui ? new WindowKeeper(store, windows, callui) : null;
 
         LockEvents events = null;
-        String last = null, lastError = null, lastLock = null, subscribeError = null;
+        String last = null, lastError = null, lastLock = null, lastPower = null, subscribeError = null;
         long lastDisconnect = 0, lastBtCheck = 0, lastSubscribe = 0;
         boolean weDisconnected = false, connected = false;
         BluetoothDevice phone = null;
@@ -78,28 +85,34 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         }
                     }
                     String lock = events != null ? events.lock() : signal(LOCK);
+                    String power = powerTrigger || logStates ? signal(POWER) : "?";
+                    boolean off = powerTrigger ? POWER_OFF.equals(power) : DISCONNECT_LOCKS.contains(lock);
+                    boolean on = powerTrigger ? POWERED_ON.contains(power) : UNLOCKED.contains(lock);
                     // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
-                    // when the lock changes, and every RETRY_MS while locked from outside.
-                    if (!lock.equals(lastLock) || (DISCONNECT_LOCKS.contains(lock) && now - lastBtCheck >= RETRY_MS)) {
+                    // when the trigger changes, and every RETRY_MS while it says off.
+                    boolean changed = powerTrigger ? !power.equals(lastPower) : !lock.equals(lastLock);
+                    if (changed || (off && now - lastBtCheck >= RETRY_MS)) {
                         phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(adapter);
                         connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
                         lastBtCheck = now;
                     }
                     lastLock = lock;
-                    if (logStates) { // gear and power are read only for this log
-                        String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
+                    lastPower = power;
+                    if (logStates) { // gear is read only for this log
+                        String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + power
                                 + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
                         if (!state.equals(last)) log(state);
                         last = state;
                     }
-                    if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
+                    if (shouldDisconnect(off, connected, now - lastDisconnect)) {
                         lastDisconnect = now;
                         Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
-                        log("locked (" + lock + "): disconnect " + phone.getAddress() + " -> " + rc + " (0 = success)");
+                        log((powerTrigger ? "power off (" + power : "locked (" + lock) + "): disconnect "
+                                + phone.getAddress() + " -> " + rc + " (0 = success)");
                         if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; }
-                    } else if (shouldReconnect(lock, weDisconnected) && phone != null) {
+                    } else if (shouldReconnect(on, weDisconnected) && phone != null) {
                         weDisconnected = false;
-                        log("unlocked: reconnect " + phone.getAddress() + " -> "
+                        log((powerTrigger ? "power on (" + power : "unlocked (" + lock) + "): reconnect " + phone.getAddress() + " -> "
                                 + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
                     }
                 }
@@ -119,12 +132,21 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
 
     /** Only on a lock from outside, and at most every RETRY_MS so a phone that reconnects is dropped again. */
     static boolean shouldDisconnect(String lock, boolean phoneConnected, long sinceLastMs) {
-        return DISCONNECT_LOCKS.contains(lock) && phoneConnected && sinceLastMs >= RETRY_MS;
+        return shouldDisconnect(DISCONNECT_LOCKS.contains(lock), phoneConnected, sinceLastMs);
     }
+
+    static boolean shouldDisconnect(boolean off, boolean phoneConnected, long sinceLastMs) {
+        return off && phoneConnected && sinceLastMs >= RETRY_MS;
+    }
+
 
     /** Undo our own disconnect once the car is unlocked; other locks (app, key card) keep it off. */
     static boolean shouldReconnect(String lock, boolean weDisconnected) {
-        return weDisconnected && UNLOCKED.contains(lock);
+        return shouldReconnect(UNLOCKED.contains(lock), weDisconnected);
+    }
+
+    static boolean shouldReconnect(boolean on, boolean weDisconnected) {
+        return weDisconnected && on;
     }
 
     static String signal(String name) throws Exception {

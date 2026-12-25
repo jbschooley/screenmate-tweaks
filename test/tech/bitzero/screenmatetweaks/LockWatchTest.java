@@ -21,6 +21,11 @@ public class LockWatchTest {
         check(!LockWatch.shouldDisconnect("5", true, retry - 1), "rate-limited between attempts");
         check(!LockWatch.shouldDisconnect("?", true, retry), "unknown lock state does nothing");
 
+        check(LockWatch.POWER_OFF.equals("1") && !LockWatch.POWER_OFF.equals("2"), "only power 1 is off, not idle (2)");
+        check(LockWatch.shouldReconnect(LockWatch.POWERED_ON.contains("2"), true), "idle (2) after our disconnect -> reconnect");
+        check(LockWatch.shouldReconnect(LockWatch.POWERED_ON.contains("3"), true), "on (3) after our disconnect -> reconnect");
+        check(!LockWatch.shouldReconnect(LockWatch.POWERED_ON.contains("?"), true), "unknown power never reconnects");
+
         check(LockWatch.shouldReconnect("4", true), "walk-up unlock after our disconnect -> reconnect");
         check(LockWatch.shouldReconnect("14", true), "any unlocked value reconnects");
         check(!LockWatch.shouldReconnect("4", false), "never connects a phone we didn't disconnect");
