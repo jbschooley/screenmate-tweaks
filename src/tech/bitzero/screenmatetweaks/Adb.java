@@ -1,4 +1,4 @@
-package local.screenmate.bdfswitch;
+package tech.bitzero.screenmatetweaks;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;

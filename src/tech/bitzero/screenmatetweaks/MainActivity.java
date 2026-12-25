@@ -1,4 +1,4 @@
-package local.screenmate.bdfswitch;
+package tech.bitzero.screenmatetweaks;
 
 import android.app.Activity;
 import android.os.Bundle;

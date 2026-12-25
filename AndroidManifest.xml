@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="local.screenmate.bdfswitch">
+    package="tech.bitzero.screenmatetweaks">
 
     <!-- Talks to the screen's own adbd on 127.0.0.1:5555 (a root shell on this device). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <application android:label="Wi-Fi Calibration" android:allowBackup="false">
+    <application android:label="Screenmate Tweaks" android:allowBackup="false">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

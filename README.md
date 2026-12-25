@@ -1,6 +1,6 @@
-# Wi-Fi Calibration for Screenmate One
+# Screenmate Tweaks
 
-An Android app for the Screenmate One (Teslogic) car screen that does three things:
+Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen. It does three things:
 
 1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
    flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
@@ -125,9 +125,13 @@ While running, the watcher acts on the car's lock status. The values come from S
 
 - A Screenmate One whose adbd listens on TCP port 5555. On the tested screen it did
   (`persist.adb.tcp.port=5555`). Whether that is the factory default is unverified.
-- Install: `adb install bdfswitch.apk`. To update, use `adb install -r` with an APK signed with the
-  same key.
-- First use: open the app. The screen shows "Allow USB debugging?" for key `bdfswitch@screenmate`;
+- Install: `adb install screenmate-tweaks.apk`. To update, use `adb install -r` with an APK signed with
+  the same key.
+- Upgrading from the earlier "Wi-Fi Calibration" app (`local.screenmate.bdfswitch`): it's a different
+  package, so settings don't carry over. Uninstall it (`adb uninstall local.screenmate.bdfswitch`),
+  install this one, and set the switches and calibration file again. Its watcher, if running, is
+  stopped the first time a switch here changes, or by a reboot.
+- First use: open the app. The screen shows "Allow USB debugging?" for key `tweaks@screenmate`;
   choose **Always allow**. It can be revoked later in Developer options → Revoke USB debugging
   authorisations.
 - Open the app once after installing. Android doesn't deliver the boot broadcast to an app that has
@@ -147,13 +151,13 @@ not in this repository.
 
 ## Tests
 
-- `test/local/screenmate/bdfswitch/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
+- `test/tech/bitzero/screenmatetweaks/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
   and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
   are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on an
   unlocked status), which starts the window keeper redirects (launcher taps and the call screen), and its store format. Compile
   `stubs/`, `src/` and the test together, then run it with
-  `java -cp <classes>:<android.jar> local.screenmate.bdfswitch.LockWatchTest`.
-- `test/local/screenmate/bdfswitch/DetachTest.java` runs against a device. It checks that the app's
+  `java -cp <classes>:<android.jar> tech.bitzero.screenmatetweaks.LockWatchTest`.
+- `test/tech/bitzero/screenmatetweaks/DetachTest.java` runs against a device. It checks that the app's
   detached launch survives adbd hanging up the shell (it once didn't; the fix is `trap '' HUP`).
 - `test/AdbTest.java` checks the adb client against a real device.
 - `test/BtProbe.java` is a device probe run with `app_process`. It reads Bluetooth state as uid 1000
@@ -233,7 +237,7 @@ Tested with the display back at its stock fullscreen default, using this app's o
 ## Stop or remove
 
 - Turn both switches off, or from adb run
-  `pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'`.
+  `pkill -f 'lockwatch[.]sh'; pkill -f '[a-z][.]LockWatch'`.
 - Choose Stock and Apply to remove the calibration overlay, or reboot after uninstalling.
-- `adb uninstall local.screenmate.bdfswitch` removes the app. Its scripts and logs in
+- `adb uninstall tech.bitzero.screenmatetweaks` removes the app. Its scripts and logs in
   `/data/local/tmp` stay until deleted.

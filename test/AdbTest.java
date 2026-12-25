@@ -7,7 +7,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.util.Base64;
-import local.screenmate.bdfswitch.Adb;
+import tech.bitzero.screenmatetweaks.Adb;
 
 /**
  * Desktop check of the Adb client, using the Mac's already-authorised ~/.android/adbkey:
@@ -28,7 +28,7 @@ public class AdbTest {
         if (!ours.equals(theirs)) throw new AssertionError("public key encoding differs from adbkey.pub");
         System.out.println("PASS public key encoding matches ~/.android/adbkey.pub");
 
-        try (Adb adb = new Adb(a[0], Integer.parseInt(a[1]), new KeyPair(pub, priv), "bdfswitch-test", 0)) {
+        try (Adb adb = new Adb(a[0], Integer.parseInt(a[1]), new KeyPair(pub, priv), "tweaks-test", 0)) {
             String outp = adb.shell("id -u; getprop ro.product.model; echo done");
             System.out.print(outp);
             if (!outp.startsWith("0\n") || !outp.trim().endsWith("done")) throw new AssertionError("unexpected shell output");

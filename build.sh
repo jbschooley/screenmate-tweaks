@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds bdfswitch.apk with the plain SDK tools (no Gradle). Output: ./bdfswitch.apk
+# Builds screenmate-tweaks.apk with the plain SDK tools (no Gradle). Output: ./screenmate-tweaks.apk
 set -e
 cd "$(dirname "$0")"
 SDK=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
@@ -17,5 +17,5 @@ javac --release 17 -Xlint:-options -cp "$AJ" -sourcepath stubs -implicit:none -d
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
   -alias bdfswitch -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=bdfswitch" >/dev/null
 "$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --ks-key-alias bdfswitch \
-  --out bdfswitch.apk build/aligned.apk
-"$BT/apksigner" verify bdfswitch.apk && echo "built $(pwd)/bdfswitch.apk"
+  --out screenmate-tweaks.apk build/aligned.apk
+"$BT/apksigner" verify screenmate-tweaks.apk && echo "built $(pwd)/screenmate-tweaks.apk"

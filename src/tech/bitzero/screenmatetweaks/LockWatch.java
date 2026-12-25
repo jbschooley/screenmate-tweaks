@@ -1,4 +1,4 @@
-package local.screenmate.bdfswitch;
+package tech.bitzero.screenmatetweaks;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;

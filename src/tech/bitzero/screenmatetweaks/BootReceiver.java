@@ -1,4 +1,4 @@
-package local.screenmate.bdfswitch;
+package tech.bitzero.screenmatetweaks;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -19,14 +19,14 @@ public class BootReceiver extends BroadcastReceiver {
                 for (int i = 0; i < 8; i++) {
                     try {
                         // Safe to repeat on a retry: it restarts the single daemon instance.
-                        if (watch) Log.i("bdfswitch", "boot watcher: " + Switcher.startWatch(c, 0).trim());
+                        if (watch) Log.i("tweaks", "boot watcher: " + Switcher.startWatch(c, 0).trim());
                         // Stock needs no apply: the modem already loaded the stock file at boot.
                         if (!"stock".equals(choice)) {
-                            Log.i("bdfswitch", "boot apply " + choice + ": " + Switcher.startApply(c, choice, 0).trim());
+                            Log.i("tweaks", "boot apply " + choice + ": " + Switcher.startApply(c, choice, 0).trim());
                         }
                         return;
                     } catch (Exception e) {
-                        Log.w("bdfswitch", "boot apply attempt " + (i + 1) + " failed: " + e);
+                        Log.w("tweaks", "boot apply attempt " + (i + 1) + " failed: " + e);
                         Thread.sleep(5000);
                     }
                 }

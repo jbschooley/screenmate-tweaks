@@ -1,4 +1,4 @@
-package local.screenmate.bdfswitch;
+package tech.bitzero.screenmatetweaks;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -17,13 +17,13 @@ import java.util.Base64;
 final class Switcher {
     static final String[] CHOICES = {"stock", "111", "10e", "203"};
     static final String DIR = "/data/local/tmp";
-    static final String KEY_NAME = "bdfswitch@screenmate";
+    static final String KEY_NAME = "tweaks@screenmate";
 
     // Same steps as wifi/bdf_try.sh: bind-mount the chosen board file over bdwlan.bin, then restart the
     // modem (remoteproc2 = mss), which hosts the WLAN firmware, so it reloads it. Nothing is written to flash.
     static final String SCRIPT = """
             #!/system/bin/sh
-            # Installed by the Wi-Fi Calibration app. Usage: sh bdfswitch.sh <stock|111|10e|203>
+            # Installed by the Screenmate Tweaks app. Usage: sh bdfswitch.sh <stock|111|10e|203>
             IMG=/vendor/firmware_mnt/image
             MSS=/sys/class/remoteproc/remoteproc2
             PIDF=/data/local/tmp/bdfswitch.pid
@@ -65,15 +65,15 @@ final class Switcher {
     // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
     static final String WATCH_SCRIPT = """
             #!/system/bin/sh
-            # Installed by the Wi-Fi Calibration app. Runs the car lock watcher / window keeper, one instance.
-            # Stop: kill $(cat /data/local/tmp/lockwatch.pid); pkill -f 'bdfswitch[.]LockWatch'
+            # Installed by the Screenmate Tweaks app. Runs the car lock watcher / window keeper, one instance.
+            # Stop: kill $(cat /data/local/tmp/lockwatch.pid); pkill -f '[a-z][.]LockWatch'
             exec >> /data/local/tmp/lockwatch.log 2>&1
             exec 9>> /data/local/tmp/lockwatch.lock
             flock -n 9 9>&9 || exit 0
             echo $$ > /data/local/tmp/lockwatch.pid
             while true; do
-              APK=$(pm path local.screenmate.bdfswitch | sed -n 's/^package://p' | head -1)
-              app_process -cp "$APK" / local.screenmate.bdfswitch.LockWatch "$@"
+              APK=$(pm path tech.bitzero.screenmatetweaks | sed -n 's/^package://p' | head -1)
+              app_process -cp "$APK" / tech.bitzero.screenmatetweaks.LockWatch "$@"
               echo "$(date '+%m-%d %T') watcher exited ($?), restarting in 10 s"
               sleep 10
             done
@@ -81,8 +81,9 @@ final class Switcher {
 
     // Loop shell first (by pid: a pkill -f on its name would also match the shell running this command), then
     // the daemon ("[.]" keeps pkill from matching itself). Waits for the old loop so its flock is free.
+    // The pattern also matches a daemon left by the app's old packages (local.screenmate.bdfswitch, .tweaks).
     static final String STOP_WATCH = "P=" + DIR + "/lockwatch.pid; [ -f $P ] && kill $(cat $P) 2>/dev/null; "
-            + "pkill -f 'bdfswitch[.]LockWatch'; "
+            + "pkill -f '[a-z][.]LockWatch'; "
             + "n=0; while [ -f $P ] && kill -0 $(cat $P) 2>/dev/null && [ $n -lt 25 ]; do sleep 0.2; n=$((n+1)); done; "
             + "rm -f $P; ";
 
@@ -104,7 +105,7 @@ final class Switcher {
     }
 
     static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences("bdfswitch", Context.MODE_PRIVATE);
+        return c.getSharedPreferences("tweaks", Context.MODE_PRIVATE);
     }
 
     static String saved(Context c) {

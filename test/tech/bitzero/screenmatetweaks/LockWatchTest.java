@@ -1,8 +1,8 @@
-package local.screenmate.bdfswitch;
+package tech.bitzero.screenmatetweaks;
 
 /**
  * Plain-JVM checks for LockWatch's signal parsing and disconnect rule (no device needed).
- * Usage: java -ea -cp <classes>:<android.jar>:<test> local.screenmate.bdfswitch.LockWatchTest
+ * Usage: java -ea -cp <classes>:<android.jar>:<test> tech.bitzero.screenmatetweaks.LockWatchTest
  */
 public class LockWatchTest {
     public static void main(String[] a) {
