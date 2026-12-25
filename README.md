@@ -217,8 +217,10 @@ A fifth file, `b15`, never connected in a shorter run.
 - Seen while driving: `lock=15 gear=4` (D). The watcher ignores this.
 - On a real stop, the watcher disconnected the phone at the walk-away lock. At the unlock 6 min later
   (status 4) nothing reconnected it, which is why the watcher now reconnects it itself.
-- **Not yet verified:** that the watcher's reconnect on unlock works in the car, and what statuses 2, 8,
-  10 and 12 look like in practice.
+- With the reconnect in place, two real stops went through the whole cycle: walk-away lock (5),
+  disconnect returned 0; unlock 40 min and 1 h 36 min later (4), reconnect returned 0, and the phone
+  read as connected by the time the car was driving (15).
+- Statuses seen so far: 4, 5, 14 and 15. **Not yet seen:** 2, 8, 10 and 12.
 
 ### Freeform window keeper (2026-12-24)
 
