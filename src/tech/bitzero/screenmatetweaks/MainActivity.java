@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         root.addView(heading("Screenmate fixes"));
         root.addView(feature("lockwatch", "Phone Bluetooth",
                 "Disconnect my phone's Bluetooth when the car powers off, and reconnect it when the car wakes\n"
-                + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
+                + "Screenmate only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
         stateLog = feature("lockwatchlog", "Car state log", "Log car states\n"
                 + "Every change in lock status, gear, power state and the phone's connection, one line each, to "
                 + Switcher.DIR + "/lockwatch.log. Disconnects, reconnects and errors are logged either way.");
@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
         root.addView(stateLog);
         root.addView(feature("windows", "Freeform windows",
                 "Reopen apps I left in freeform in freeform, where they were\n"
-                + "Android on this screen saves window positions but never applies them. Apps opened from the "
+                + "Android on Screenmate saves window positions but never applies them. Apps opened from the "
                 + "launcher, and the call screen, are reopened with their last freeform position; fullscreen apps "
                 + "are left alone."));
         root.addView(feature("calloverlay", "Call overlay",

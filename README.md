@@ -5,10 +5,10 @@ Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen
 1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
    flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
    5 GHz usable. The chosen file is re-applied after every boot.
-2. **Phone Bluetooth watcher (optional, off by default).** The screen connects your phone's Bluetooth
+2. **Phone Bluetooth watcher (optional, off by default).** Screenmate connects your phone's Bluetooth
    at boot but never disconnects it, so the phone stays connected until the car sleeps, which can take
    hours. The watcher disconnects the phone when the car powers off, and reconnects it when the car wakes.
-3. **Freeform window keeper (optional, off by default).** Android on this screen saves each app's
+3. **Freeform window keeper (optional, off by default).** Android on Screenmate saves each app's
    freeform window position but never applies it. The keeper reopens apps you left in freeform in
    freeform, where they were. Apps you left fullscreen open fullscreen.
 4. **Call overlay (optional, off by default).** Calls show in a small draggable pill (caller, answer,
@@ -18,13 +18,13 @@ Tested on one Screenmate One in a Model Y, firmware 1.1.1 (Android 14 Automotive
 `AP2A.240805.005.S4`, `eng.tdrk.20261222.122853`). Nothing here comes from Screenmate or Teslogic.
 
 > **Caution:** the non-stock calibration files belong to other boards. Their transmit power limits may
-> exceed what this screen was certified for. Use them at your own risk. Stock is always one tap away,
+> exceed what Screenmate was certified for. Use them at your own risk. Stock is always one tap away,
 > and a reboot without the app also returns to stock.
 
 ## How it works
 
 The Screenmate's adb shell runs as root by vendor design (a patched adbd in the `u:r:sosp:s0` SELinux
-domain). The app contains a minimal adb client (`Adb.java`) that connects to the screen's own adbd at
+domain). The app contains a minimal adb client (`Adb.java`) that connects to Screenmate's own adbd at
 `127.0.0.1:5555` with its own RSA key, and runs its root work there as detached scripts in
 `/data/local/tmp`.
 
@@ -43,7 +43,7 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
 
 ### Phone Bluetooth watcher
 
-- The screen reads the car's CAN bus itself. Teslogic's Vehicle HAL decodes Tesla signals, and any
+- Screenmate reads the car's CAN bus itself. Teslogic's Vehicle HAL decodes Tesla signals, and any
   one of them can be read from a root shell with
   `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
@@ -68,7 +68,7 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   change this is read-only, and so is the system partition.
 - Launch options are not affected. So the keeper (`WindowKeeper.java`) registers as the system's
   activity controller (`IActivityTaskManager.setActivityController`; the slot was unused on the tested
-  screen) and does two things:
+  Screenmate) and does two things:
   - Every 2 s it lists the user's tasks. A freeform task's bounds are remembered per component; a
     fullscreen task forgets them. They're kept in `/data/local/tmp/windows.txt`.
   - When a launcher-style start (`MAIN` + `LAUNCHER`, no data) begins for a remembered component, it
@@ -131,7 +131,7 @@ The watcher acts on the car's power state (`VCFRONT_vehiclePowerState`):
   Only audio (A2DP sink) or calls (HFP client) count as connected: while still in range the phone kept
   bringing back the bare Bluetooth link with no profiles on it, and the watcher used to drop that every 30 s.
 - The watcher remembers its own disconnect in `/data/local/tmp/btstate.txt`, so a restarted daemon still
-  reconnects the phone. It never connects a phone it didn't disconnect, and nothing else would: the screen
+  reconnects the phone. It never connects a phone it didn't disconnect, and nothing else would: Screenmate
   only connects the phone at boot.
 
 The car state log also records the lock status; the values come from Screenmate's own
@@ -163,7 +163,7 @@ the power state fired 19-85 s earlier and works with Walk-Away Lock turned off.
 
 ## Requirements and install
 
-- A Screenmate One whose adbd listens on TCP port 5555. On the tested screen it did
+- A Screenmate One whose adbd listens on TCP port 5555. On the tested Screenmate it did
   (`persist.adb.tcp.port=5555`). Whether that is the factory default is unverified.
 - Install: `adb install screenmate-tweaks.apk`. To update, use `adb install -r` with an APK signed with
   the same key.
@@ -171,7 +171,7 @@ the power state fired 19-85 s earlier and works with Walk-Away Lock turned off.
   package, so settings don't carry over. Uninstall it (`adb uninstall local.screenmate.bdfswitch`),
   install this one, and set the switches and calibration file again. Its watcher, if running, is
   stopped the first time a switch here changes, or by a reboot.
-- First use: open the app. The screen shows "Allow USB debugging?" for key `tweaks@screenmate`;
+- First use: open the app. Screenmate shows "Allow USB debugging?" for key `tweaks@screenmate`;
   choose **Always allow**. It can be revoked later in Developer options → Revoke USB debugging
   authorisations.
 - Open the app once after installing. Android doesn't deliver the boot broadcast to an app that has
@@ -224,7 +224,7 @@ keeps the APK as a run artifact.
 
 ## Test results
 
-All results are from one screen, parked in a garage, with the access point indoors.
+All results are from one Screenmate, parked in a garage, with the access point indoors.
 
 ### Wi-Fi calibration files
 
@@ -252,7 +252,7 @@ A fifth file, `b15`, never connected in a shorter run.
 - Much of the gain is that 5 GHz becomes usable, not a like-for-like improvement on one band.
 - RSSI offsets differ between files, so the ping and retry figures are the fair comparison.
 - Each file had a single run, and runs were up to 1.5 h apart.
-- After switching, the app's own Apply loaded 203, and 40 s later the screen was on 5 GHz at
+- After switching, the app's own Apply loaded 203, and 40 s later Screenmate was on 5 GHz at
   175 Mbps with 3/3 pings.
 
 ### Bluetooth watcher (2026-12-24)
@@ -292,12 +292,12 @@ Tested with the display back at its stock fullscreen default, using this app's o
 - Call screen: a start made the way the dialer makes it was cancelled (`result code=102`) and reopened
   at the saved 50,86–523,971 (`result code=0`). With no call in progress, the window then closed itself.
 - In the car, incoming calls and calls started from the phone opened the call screen in freeform.
-  **Not yet verified:** a call started from the screen.
-- Android's minimum freeform size (220 dp, 330 px on this screen) limits how small the call window gets.
+  **Not yet verified:** a call started from Screenmate.
+- Android's minimum freeform size (220 dp, 330 px on Screenmate) limits how small the call window gets.
 
 ### Call overlay (2026-12-24 and 25)
 
-With fake calls from `test/calltest`, on the screen:
+With fake calls from `test/calltest`, on Screenmate:
 
 - Telecom bound `CallOverlay` once the app-op was granted, and the stock call screen never opened.
 - Ringing: the pill showed the caller with expand, answer and end. Answer moved the call to active.
@@ -307,7 +307,7 @@ With fake calls from `test/calltest`, on the screen:
 - The far end hanging up while ringing also ended cleanly.
 - With the dashboard transparency at 0.38 (dark), the pill looked as see-through as the dashboard
   (by eye, not measured).
-- In the car (2026-12-25): real calls from the phone over Bluetooth and calls placed from the screen
+- In the car (2026-12-25): real calls from the phone over Bluetooth and calls placed from Screenmate
   both worked through the pill.
 
 ### Lock status from car_service (2026-12-25)
