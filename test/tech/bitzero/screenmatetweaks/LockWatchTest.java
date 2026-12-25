@@ -13,25 +13,18 @@ public class LockWatchTest {
         check(LockWatch.value("  DI_gearX: 3\n  DI_gear: 1\n", "DI_gear").equals("1"), "no prefix match on longer names");
 
         long retry = LockWatch.RETRY_MS;
-        check(LockWatch.shouldDisconnect("5", true, retry), "walk-away locked + connected -> disconnect");
-        check(!LockWatch.shouldDisconnect("15", true, retry), "driving lock (15) never disconnects");
-        for (String l : new String[]{"2", "8", "12"}) check(LockWatch.shouldDisconnect(l, true, retry), "lock " + l + " from outside -> disconnect");
-        check(!LockWatch.shouldDisconnect("10", true, retry), "touchscreen lock (10) never disconnects");
-        check(!LockWatch.shouldDisconnect("5", false, retry), "nothing to do when the phone is off");
-        check(!LockWatch.shouldDisconnect("5", true, retry - 1), "rate-limited between attempts");
-        check(!LockWatch.shouldDisconnect("?", true, retry), "unknown lock state does nothing");
+        check(LockWatch.shouldDisconnect("1", true, retry), "power off + connected -> disconnect");
+        check(!LockWatch.shouldDisconnect("2", true, retry), "idle (2) is not off, even with nobody in the seat");
+        check(!LockWatch.shouldDisconnect("3", true, retry), "on (3) never disconnects");
+        check(!LockWatch.shouldDisconnect("1", false, retry), "nothing to do when the phone is off");
+        check(!LockWatch.shouldDisconnect("1", true, retry - 1), "rate-limited between attempts");
+        check(!LockWatch.shouldDisconnect("?", true, retry), "unknown power does nothing");
 
-        check(LockWatch.POWER_OFF.equals("1") && !LockWatch.POWER_OFF.equals("2"), "only power 1 is off, not idle (2)");
-        check(LockWatch.shouldReconnect(LockWatch.POWERED_ON.contains("2"), true), "idle (2) after our disconnect -> reconnect");
-        check(LockWatch.shouldReconnect(LockWatch.POWERED_ON.contains("3"), true), "on (3) after our disconnect -> reconnect");
-        check(!LockWatch.shouldReconnect(LockWatch.POWERED_ON.contains("?"), true), "unknown power never reconnects");
-
-        check(LockWatch.shouldReconnect("4", true), "walk-up unlock after our disconnect -> reconnect");
-        check(LockWatch.shouldReconnect("14", true), "any unlocked value reconnects");
-        check(!LockWatch.shouldReconnect("4", false), "never connects a phone we didn't disconnect");
-        check(!LockWatch.shouldReconnect("12", true), "app lock after walk-away keeps it off");
-        check(!LockWatch.shouldReconnect("15", true), "driving lock is not an unlock");
-        check(!LockWatch.shouldReconnect("?", true), "unknown does nothing");
+        check(LockWatch.shouldReconnect("2", true), "idle (2) after our disconnect -> reconnect");
+        check(LockWatch.shouldReconnect("3", true), "on (3) after our disconnect -> reconnect");
+        check(!LockWatch.shouldReconnect("2", false), "never connects a phone we didn't disconnect");
+        check(!LockWatch.shouldReconnect("1", true), "still off keeps it off");
+        check(!LockWatch.shouldReconnect("?", true), "unknown power never reconnects");
 
         java.util.Set<String> launcher = java.util.Set.of("android.intent.category.LAUNCHER");
         int[] b = {10, 20, 30, 40};

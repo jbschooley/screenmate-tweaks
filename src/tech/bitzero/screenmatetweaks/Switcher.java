@@ -61,7 +61,7 @@ final class Switcher {
 
     // Keeps one LockWatch running and restarts it if it dies. mksh opens exec'd fds close-on-exec, so the lock
     // fd has to be handed to flock explicitly (9>&9). The APK path is looked up each time; it changes on update.
-    // Arguments are the daemon's features ("bt", "btlog", "btlock", "windows", "callui").
+    // Arguments are the daemon's features ("bt", "btlog", "windows", "callui").
     // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
     static final String WATCH_SCRIPT = """
             #!/system/bin/sh
@@ -91,7 +91,6 @@ final class Switcher {
     static String features(Context c) {
         boolean bt = prefs(c).getBoolean("lockwatch", false);
         return ((bt ? "bt " : "") + (bt && prefs(c).getBoolean("lockwatchlog", false) ? "btlog " : "")
-                + (bt && "lock".equals(prefs(c).getString("bttrigger", "power")) ? "btlock " : "")
                 + (prefs(c).getBoolean("windows", false) ? "windows " : "")
                 + (prefs(c).getBoolean("calloverlay", false) ? "callui" : "")).trim();
     }

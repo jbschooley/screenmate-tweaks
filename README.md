@@ -7,8 +7,7 @@ Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen
    5 GHz usable. The chosen file is re-applied after every boot.
 2. **Phone Bluetooth watcher (optional, off by default).** The screen connects your phone's Bluetooth
    at boot but never disconnects it, so the phone stays connected until the car sleeps, which can take
-   hours. The watcher disconnects the phone when the car powers off, and reconnects it when the car wakes
-   (or, if picked instead, when it's locked from outside and unlocked).
+   hours. The watcher disconnects the phone when the car powers off, and reconnects it when the car wakes.
 3. **Freeform window keeper (optional, off by default).** Android on this screen saves each app's
    freeform window position but never applies it. The keeper reopens apps you left in freeform in
    freeform, where they were. Apps you left fullscreen open fullscreen.
@@ -48,18 +47,17 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   one of them can be read from a root shell with
   `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
-  It gets the lock status pushed from `car_service` (Teslogic's vendor property `0x214004bc`, the one
-  Screenmate's own lock button subscribes to), and falls back to polling `VCSEC_vehicleLockStatus2` every
-  2 s while that fails, retrying the subscription every 30 s (car_service restarts when the Vehicle HAL
-  crashes). The power state (`VCFRONT_vehiclePowerState`, property `0x21400424`) is pushed the same way.
-  Gear (`DI_gear`) is polled every 2 s, and only while the car state log is on. Idle, the daemon used 0.09 s of CPU per 30 s, against 1.18 s
-  when it started three `dumpsys` processes every 2 s. It asks
-  Bluetooth for the phone's state only when the lock status changes, and every 30 s while locked
-  from outside, because the framework logs every such query.
+  It gets the power state (`VCFRONT_vehiclePowerState`, Teslogic's vendor property `0x21400424`) and the
+  lock status (`0x214004bc`, the one Screenmate's own lock button subscribes to) pushed from `car_service`.
+  While that fails it polls the signals every 2 s with `get_signal`, retrying the subscription every 30 s
+  (car_service restarts when the Vehicle HAL crashes). Gear (`DI_gear`) is polled every 2 s, and only
+  while the car state log is on. Idle, the daemon used 0.09 s of CPU per 30 s, against 1.18 s when it
+  started three `dumpsys` processes every 2 s. It asks Bluetooth for the phone's state only when the
+  power state changes, and every 30 s while the car is off, because the framework logs every such query.
 - Disconnecting a single Bluetooth device needs the system uid: Android's Bluetooth service rejects
   root (user 0) in its user check. The daemon therefore drops from root to uid 1000, sets up the
   Bluetooth framework by hand, and calls `BluetoothDevice.disconnect()` on Screenmate's preferred audio
-  source, which is the phone. On unlock it calls `connect()`. The Tesla's Bluetooth link is left alone.
+  source, which is the phone. When the car wakes it calls `connect()`. The Tesla's Bluetooth link is left alone.
 - `/data/local/tmp/lockwatch.sh` keeps a single instance (`flock`) and restarts the daemon if it exits.
   The same daemon runs the window keeper; its arguments (`bt`, `windows`) say which features are on.
 
@@ -108,8 +106,7 @@ The app has four switches, all off by default:
 
 | Switch | Off | On |
 |---|---|---|
-| Phone Bluetooth ("Disconnect my phone's Bluetooth when I leave the car, and reconnect it when I'm back") | No Bluetooth watching. | Watches the car, now and at every boot. |
-| Trigger (dropdown under it; greyed out while Phone Bluetooth is off) | — | **Power** (default): power state 1 (off) disconnects, 2 or 3 reconnects. **Lock**: lock from outside disconnects, unlock reconnects. |
+| Phone Bluetooth ("Disconnect my phone's Bluetooth when the car powers off, and reconnect it when the car wakes") | No Bluetooth watching. | Watches the power state, now and at every boot. |
 | Car state log ("Log car states"; greyed out while Phone Bluetooth is off) | Only disconnects, reconnects and errors are logged. | Also logs every change in lock status, gear, power state and phone connection. |
 | Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
 | Call overlay ("Show calls in a small overlay instead of the full call screen") | Stock call screen. | Calls show in the pill; the stock call screen opens only from its expand button. |
@@ -119,7 +116,7 @@ Changing either switch restarts the daemon with the features that are on, or sto
 Below the switches, the Wi-Fi calibration file is picked from a dropdown and applied with **Apply**. The
 log under it shows the last switch and the Board version the firmware reports.
 
-By default the watcher acts on the car's power state (`VCFRONT_vehiclePowerState`):
+The watcher acts on the car's power state (`VCFRONT_vehiclePowerState`):
 
 - In the car it read 3 while on, 2 when idle (also when the car shut itself off with the driver still
   sitting there), and 1 once nobody was using it. 1 disconnects at once, even with someone inside; 2 or 3
@@ -130,39 +127,35 @@ By default the watcher acts on the car's power state (`VCFRONT_vehiclePowerState
   so it was found by snapshotting every vendor property while the power state went 1, 2, 1; it was the
   only one that followed. Reading all 2,475 properties in one go crashed the Vehicle HAL once
   (car_service, the launcher and System UI restarted with it), so don't repeat that.
+- If the phone reconnects while the car stays off, the watcher disconnects it again, at most every 30 s.
+  Only audio (A2DP sink) or calls (HFP client) count as connected: while still in range the phone kept
+  bringing back the bare Bluetooth link with no profiles on it, and the watcher used to drop that every 30 s.
 - The watcher remembers its own disconnect in `/data/local/tmp/btstate.txt`, so a restarted daemon still
-  reconnects the phone. It never connects a phone it didn't disconnect.
+  reconnects the phone. It never connects a phone it didn't disconnect, and nothing else would: the screen
+  only connects the phone at boot.
 
-With the lock trigger it acts on the car's lock status instead. The values come from Screenmate's own
-`VcsecVehicleLockStatus` enum:
+The car state log also records the lock status; the values come from Screenmate's own
+`VcsecVehicleLockStatus` enum. Until 1.2.2 the watcher acted on locks from outside (2, 5, 8, 12) instead;
+the power state fired 19-85 s earlier and works with Walk-Away Lock turned off.
 
-| Value | Name | Watcher action |
+| Value | Name | Seen in the car |
 |---|---|---|
-| 1 | ACTIVE_NFC_UNLOCKED | reconnect* |
-| **2** | **ACTIVE_NFC_LOCKED** | **disconnect the phone** (key card) |
-| 3 | PASSIVE_SELECTIVE_UNLOCKED | reconnect* |
-| 4 | PASSIVE_BLE_UNLOCKED | reconnect* (seen: phone key near the car) |
-| **5** | **PASSIVE_BLE_LOCKED** | **disconnect the phone** (seen: walk-away lock, in Park) |
-| 6 | ACTIVE_SELECTIVE_UNLOCKED | reconnect* |
-| 7 | ACTIVE_BLE_UNLOCKED | reconnect* |
-| **8** | **ACTIVE_BLE_LOCKED** | **disconnect the phone** (lock in the Tesla app, over Bluetooth) |
-| 9 | ACTIVE_UI_UNLOCKED | reconnect* |
-| 10 | ACTIVE_UI_LOCKED | log only (touchscreen: you may be inside) |
-| 11 | ACTIVE_REMOTE_UNLOCKED | reconnect* |
-| **12** | **ACTIVE_REMOTE_LOCKED** | **disconnect the phone** (Tesla app over the internet) |
-| 13 | CRASH_UNLOCKED | reconnect* |
-| 14 | PASSIVE_INTERNAL_UNLOCKED | reconnect* (seen: parked) |
-| 15 | PASSIVE_INTERNAL_LOCKED | log only (seen: **driving**, gear D) |
+| 1 | ACTIVE_NFC_UNLOCKED |  |
+| 2 | ACTIVE_NFC_LOCKED |  |
+| 3 | PASSIVE_SELECTIVE_UNLOCKED |  |
+| 4 | PASSIVE_BLE_UNLOCKED | phone key near the car |
+| 5 | PASSIVE_BLE_LOCKED | walk-away lock, in Park |
+| 6 | ACTIVE_SELECTIVE_UNLOCKED |  |
+| 7 | ACTIVE_BLE_UNLOCKED |  |
+| 8 | ACTIVE_BLE_LOCKED |  |
+| 9 | ACTIVE_UI_UNLOCKED |  |
+| 10 | ACTIVE_UI_LOCKED | touchscreen lock |
+| 11 | ACTIVE_REMOTE_UNLOCKED |  |
+| 12 | ACTIVE_REMOTE_LOCKED |  |
+| 13 | CRASH_UNLOCKED |  |
+| 14 | PASSIVE_INTERNAL_UNLOCKED | parked |
+| 15 | PASSIVE_INTERNAL_LOCKED | **driving**, gear D |
 
-\* Only if the watcher itself disconnected the phone. The unlocked set is Screenmate's own.
-
-- Locks from outside the car (2, 5, 8, 12) disconnect. Status 15 is the automatic lock while driving,
-  and 10 is the touchscreen lock, which you may use from inside, so "locked" alone would be wrong. Only 5
-  and 15 have been seen in the car; the others are known from their enum names.
-- If the phone reconnects while the car stays locked, the watcher disconnects it again, at most every 30 s.
-- Once the car is unlocked after the watcher's disconnect, the watcher reconnects the phone. Nothing else
-  would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
-  testing. Locks 10 and 15 leave the phone as it is.
 - Disconnects, reconnects and errors are logged to `/data/local/tmp/lockwatch.log`. With the car state
   log on, every change in lock status, gear, power state or phone connection is too, one line each.
   Each line is synced, because the car can cut power without warning. An error is logged once per
@@ -214,9 +207,9 @@ keeps the APK as a run artifact.
 ## Tests
 
 - `test/tech/bitzero/screenmatetweaks/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
-  and the disconnect rule: 2, 5, 8 and 12 disconnect, 10 and 15 never do, unknown values do nothing, and retries
-  are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on an
-  unlocked status), which starts the window keeper redirects (launcher taps and the call screen), and its store format. Compile
+  and the disconnect rule: power 1 disconnects, 2 and 3 never do, unknown values do nothing, and retries
+  are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on power 2
+  or 3), which starts the window keeper redirects (launcher taps and the call screen), and its store format. Compile
   it with `javac -cp <android.jar> -sourcepath src:stubs -d <classes> <the test>`, then run it with
   `java -cp <classes>:<android.jar> tech.bitzero.screenmatetweaks.LockWatchTest`.
 - `test/tech/bitzero/screenmatetweaks/DetachTest.java` runs against a device. It checks that the app's
@@ -324,7 +317,18 @@ With fake calls from `test/calltest`, on the screen:
 - A touchscreen lock (10) reached the daemon as an event: it checked the phone's state at the change,
   with no polling running, and left the phone connected.
 - A walk-away lock (5) disconnected the phone in the same second the event arrived.
-- **Not yet verified:** locks 2, 8 and 12 in the car, and the fallback to polling.
+- **Not yet verified:** the fallback to polling.
+
+### Power state trigger (2026-12-25)
+
+- Opening the door took the power state from 1 to 2, and the watcher reconnected the phone it had
+  disconnected (`connect()` returned 0); shutting the door took it back to 1, and the phone was
+  disconnected in the same second. The power state arrived as `car_service` events.
+- Remembered across a daemon restart: after one, the next door opening still reconnected the phone.
+- Before only audio and calls counted as connected, the phone was "disconnected" every 30 s for 6 min
+  while still near the car. With the profile check, the real connection was still seen and dropped at
+  the door closing, and no repeats followed in the next 2 min.
+- **Not yet verified:** a full drive and park with this build.
 
 ## Stop or remove
 
