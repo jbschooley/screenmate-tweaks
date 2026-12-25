@@ -54,20 +54,14 @@ public class MainActivity extends Activity {
         apply.setOnClickListener(v -> applySelected());
         root.addView(apply);
 
-        android.widget.Switch watch = new android.widget.Switch(this);
-        watch.setText("Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
+        root.addView(feature("lockwatch", pad, "Phone Bluetooth",
+                "Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
                 + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps. "
-                + "Car states are logged to " + Switcher.DIR + "/lockwatch.log.");
-        watch.setTextSize(16);
-        watch.setPadding(0, pad, 0, pad);
-        watch.setChecked(Switcher.watchEnabled(this));
-        watch.setOnCheckedChangeListener((v, on) -> {
-            Switcher.prefs(this).edit().putBoolean("lockwatch", on).apply();
-            show(on ? "Starting the phone watcher …" : "Stopping the phone watcher …");
-            background(() -> show("Phone watcher: " + (on ? Switcher.startWatch(this, AUTH_WAIT_MS)
-                    : Switcher.stopWatch(this, AUTH_WAIT_MS)).trim()));
-        });
-        root.addView(watch);
+                + "Car states are logged to " + Switcher.DIR + "/lockwatch.log."));
+        root.addView(feature("windows", pad, "Freeform windows",
+                "Reopen apps I left in freeform in freeform, where they were\n"
+                + "Android on this screen saves window positions but never applies them. Apps opened from the "
+                + "launcher are reopened with their last freeform position; fullscreen apps are left alone."));
 
         log = new TextView(this);
         log.setTextIsSelectable(true);
@@ -77,6 +71,21 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    /** A switch for one daemon feature (pref key); changing it restarts the daemon with the new set. */
+    private android.widget.Switch feature(String key, int pad, String name, String text) {
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setText(text);
+        sw.setTextSize(16);
+        sw.setPadding(0, pad, 0, pad);
+        sw.setChecked(Switcher.prefs(this).getBoolean(key, false));
+        sw.setOnCheckedChangeListener((v, on) -> {
+            Switcher.prefs(this).edit().putBoolean(key, on).apply();
+            show((on ? "Turning on " : "Turning off ") + name + " …");
+            background(() -> show(name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
+        });
+        return sw;
     }
 
     @Override protected void onResume() {

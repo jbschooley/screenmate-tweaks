@@ -11,9 +11,11 @@ import java.util.Date;
 
 /**
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
- * Logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
+ * Arguments pick the features: "bt" and/or "windows".
+ * bt: logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
  * the phone (Screenmate's preferred audio source) while the car is walk-away locked, and reconnects it on
  * unlock (nothing else does: the screen only connects the phone at boot).
+ * windows: WindowKeeper, which makes apps left in freeform reopen in freeform where they were.
  */
 public final class LockWatch { // public: app_process invokes main() by reflection
     static final String VHAL = "android.hardware.automotive.vehicle.IVehicle/default";
@@ -22,20 +24,30 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
     static final String WALK_AWAY_LOCKED = "5"; // PASSIVE_BLE_LOCKED; 15 (PASSIVE_INTERNAL_LOCKED) is driving
     // Screenmate's own "unlocked" set (VcsecVehicleLockStatus): NFC, selective, BLE, UI, remote, crash, internal.
     static final java.util.Set<String> UNLOCKED = java.util.Set.of("1", "3", "4", "6", "7", "9", "11", "13", "14");
+    static final String WINDOWS_STORE = "/data/local/tmp/windows.txt";
     static final long POLL_MS = 2000, RETRY_MS = 30000;
 
     public static void main(String[] args) throws Exception {
+        java.util.List<String> features = java.util.Arrays.asList(args);
+        boolean bt = features.contains("bt"), windows = features.contains("windows");
         Looper.prepareMainLooper(); // BluetoothAdapter's Handler needs one
+        // Opened while still root: after the uid drop, /data/local/tmp (shell-owned) can't be opened anew.
+        java.nio.channels.FileChannel store = windows
+                ? new java.io.RandomAccessFile(WINDOWS_STORE, "rw").getChannel() : null;
         // Bluetooth only accepts disconnect() from the active user with BLUETOOTH_PRIVILEGED or the system uid;
         // root (user 0) fails its user check. The log fd was opened by the root shell, so it stays writable.
         Os.setgid(1000);
         Os.setuid(1000);
-        // app_process skips the framework's per-process init, so register the Bluetooth service manager by hand.
-        Class<?> bsm = Class.forName("android.os.BluetoothServiceManager");
-        Class.forName("android.bluetooth.BluetoothFrameworkInitializer")
-                .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
-        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-        log("started, uid " + Os.getuid());
+        log("started, uid " + Os.getuid() + ", features " + features);
+        BluetoothAdapter adapter = null;
+        if (bt) {
+            // app_process skips the framework's per-process init, so register the Bluetooth service manager by hand.
+            Class<?> bsm = Class.forName("android.os.BluetoothServiceManager");
+            Class.forName("android.bluetooth.BluetoothFrameworkInitializer")
+                    .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
+            adapter = BluetoothAdapter.getDefaultAdapter();
+        }
+        WindowKeeper keeper = windows ? new WindowKeeper(store) : null;
 
         String last = null, lastError = null, lastLock = null;
         long lastDisconnect = 0, lastBtCheck = 0;
@@ -43,30 +55,33 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         BluetoothDevice phone = null;
         while (true) {
             try {
-                long now = System.currentTimeMillis();
-                String lock = signal(LOCK);
-                // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
-                // when the lock changes, and every RETRY_MS while walk-away locked.
-                if (!lock.equals(lastLock) || (WALK_AWAY_LOCKED.equals(lock) && now - lastBtCheck >= RETRY_MS)) {
-                    phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(adapter);
-                    connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
-                    lastBtCheck = now;
+                if (bt) {
+                    long now = System.currentTimeMillis();
+                    String lock = signal(LOCK);
+                    // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
+                    // when the lock changes, and every RETRY_MS while walk-away locked.
+                    if (!lock.equals(lastLock) || (WALK_AWAY_LOCKED.equals(lock) && now - lastBtCheck >= RETRY_MS)) {
+                        phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(adapter);
+                        connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
+                        lastBtCheck = now;
+                    }
+                    lastLock = lock;
+                    String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
+                            + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
+                    if (!state.equals(last)) log(state);
+                    last = state;
+                    if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
+                        lastDisconnect = now;
+                        Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
+                        log("walk-away locked: disconnect " + phone.getAddress() + " -> " + rc + " (0 = success)");
+                        if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; }
+                    } else if (shouldReconnect(lock, weDisconnected) && phone != null) {
+                        weDisconnected = false;
+                        log("unlocked: reconnect " + phone.getAddress() + " -> "
+                                + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
+                    }
                 }
-                lastLock = lock;
-                String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
-                        + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
-                if (!state.equals(last)) log(state);
-                last = state;
-                if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
-                    lastDisconnect = now;
-                    Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
-                    log("walk-away locked: disconnect " + phone.getAddress() + " -> " + rc + " (0 = success)");
-                    if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; }
-                } else if (shouldReconnect(lock, weDisconnected) && phone != null) {
-                    weDisconnected = false;
-                    log("unlocked: reconnect " + phone.getAddress() + " -> "
-                            + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
-                }
+                if (keeper != null) keeper.poll();
                 lastError = null;
             } catch (Exception e) {
                 // Once per distinct error, not every poll; clearing last logs the state again on recovery.
@@ -106,7 +121,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         return "?";
     }
 
-    static void log(String msg) {
+    static synchronized void log(String msg) { // daemon loop, binder and relaunch threads
         System.out.println(new SimpleDateFormat("MM-dd HH:mm:ss").format(new Date()) + " " + msg);
         // The car cuts power without warning (see NOTES.md: unflushed f2fs data); lines are rare, so sync each.
         try { Os.fsync(java.io.FileDescriptor.out); } catch (Exception ignored) { }

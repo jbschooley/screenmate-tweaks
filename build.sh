@@ -7,7 +7,8 @@ BT=$SDK/build-tools/35.0.0
 AJ=$SDK/platforms/android-35/android.jar
 
 rm -rf build && mkdir -p build/classes build/dex
-javac --release 17 -Xlint:-options -cp "$AJ" -d build/classes $(find src -name '*.java')
+# stubs/ holds hidden framework interfaces: compiled against, never packaged (-implicit:none).
+javac --release 17 -Xlint:-options -cp "$AJ" -sourcepath stubs -implicit:none -d build/classes $(find src -name '*.java')
 "$BT/d8" --min-api 34 --lib "$AJ" --output build/dex $(find build/classes -name '*.class')
 "$BT/aapt2" link -o build/unsigned.apk --manifest AndroidManifest.xml -I "$AJ" \
   --min-sdk-version 34 --target-sdk-version 34 --version-code 1 --version-name 1.0

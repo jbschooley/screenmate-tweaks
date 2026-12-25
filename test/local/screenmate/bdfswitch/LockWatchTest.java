@@ -27,6 +27,19 @@ public class LockWatchTest {
         check(!LockWatch.shouldReconnect("15", true), "driving lock is not an unlock");
         check(!LockWatch.shouldReconnect("?", true), "unknown does nothing");
 
+        java.util.Set<String> launcher = java.util.Set.of("android.intent.category.LAUNCHER");
+        int[] b = {10, 20, 30, 40};
+        check(WindowKeeper.shouldRedirect("android.intent.action.MAIN", launcher, null, b), "launcher tap on a freeform app");
+        check(!WindowKeeper.shouldRedirect("android.intent.action.MAIN", launcher, null, null), "apps not left in freeform open normally");
+        check(!WindowKeeper.shouldRedirect("android.intent.action.VIEW", launcher, null, b), "other actions untouched");
+        check(!WindowKeeper.shouldRedirect("android.intent.action.MAIN", null, null, b), "no launcher category untouched");
+
+        String store = "dev.local.v2xcapture/.MainActivity 811 43 1850 572\ngarbage line\nbad/.X 1 2 three 4\n";
+        java.util.Map<String, int[]> m = WindowKeeper.parse(store);
+        check(m.size() == 1 && java.util.Arrays.equals(m.get("dev.local.v2xcapture/.MainActivity"), new int[]{811, 43, 1850, 572}),
+                "store parses valid lines and skips bad ones");
+        check(WindowKeeper.parse(WindowKeeper.format(m)).keySet().equals(m.keySet()), "store round-trips");
+        check(WindowKeeper.parse("").isEmpty(), "empty store");
         System.out.println("LockWatchTest OK");
     }
 

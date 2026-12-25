@@ -1,6 +1,6 @@
 # Wi-Fi Calibration for Screenmate One
 
-An Android app for the Screenmate One (Teslogic) car screen that does two things:
+An Android app for the Screenmate One (Teslogic) car screen that does three things:
 
 1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
    flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
@@ -8,6 +8,9 @@ An Android app for the Screenmate One (Teslogic) car screen that does two things
 2. **Phone Bluetooth watcher (optional, off by default).** The screen connects your phone's Bluetooth
    at boot but never disconnects it, so the phone stays connected until the car sleeps, which can take
    hours. The watcher disconnects the phone when the car is walk-away locked, and reconnects it on unlock.
+3. **Freeform window keeper (optional, off by default).** Android on this screen saves each app's
+   freeform window position but never applies it. The keeper reopens apps you left in freeform in
+   freeform, where they were. Apps you left fullscreen open fullscreen.
 
 Tested on one Screenmate One in a Model Y, firmware 1.1.1 (Android 14 Automotive, build
 `AP2A.240805.005.S4`, `eng.tdrk.20261222.122853`). Nothing here comes from Screenmate or Teslogic.
@@ -50,16 +53,34 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   Bluetooth framework by hand, and calls `BluetoothDevice.disconnect()` on Screenmate's preferred audio
   source, which is the phone. On unlock it calls `connect()`. The Tesla's Bluetooth link is left alone.
 - `/data/local/tmp/lockwatch.sh` keeps a single instance (`flock`) and restarts the daemon if it exits.
+  The same daemon runs the window keeper; its arguments (`bt`, `windows`) say which features are on.
 
-## Bluetooth watcher modes
+### Freeform window keeper
 
-The switch on the app's screen ("Disconnect my phone's Bluetooth when the car walk-away locks, and
-reconnect it on unlock"):
+- On this build, Android's `LaunchParamsPersister` saves per-app window bounds, but the desktop-mode
+  launch params modifier runs first and, with desktop mode off, discards them. The flag that would
+  change this is read-only, and so is the system partition.
+- Launch options are not affected. So the keeper (`WindowKeeper.java`) registers as the system's
+  activity controller (`IActivityTaskManager.setActivityController`; the slot was unused on the tested
+  screen) and does two things:
+  - Every 2 s it lists the user's tasks. A freeform task's bounds are remembered per component; a
+    fullscreen task forgets them. They're kept in `/data/local/tmp/windows.txt`.
+  - When a launcher-style start (`MAIN` + `LAUNCHER`, no data) begins for a remembered component, it
+    aborts that start and relaunches the app itself with freeform mode and the saved bounds.
+- Only launcher-style starts are redirected. An app started by component name from another app opens
+  the way Android would open it.
+- If the daemon dies, Android drops the controller and launches behave as normal again.
 
-| Switch | Behaviour |
-|---|---|
-| Off (default) | No watcher. Turning it off stops a running watcher immediately. |
-| On | Starts the watcher now, and again at every boot. |
+## Switches and Bluetooth watcher modes
+
+The app has two switches, both off by default:
+
+| Switch | Off | On |
+|---|---|---|
+| Phone Bluetooth ("Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock") | No Bluetooth watching. | Watches the lock status, now and at every boot. |
+| Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
+
+Changing either switch restarts the daemon with the features that are on, or stops it when both are off.
 
 While running, the watcher acts on the car's lock status. The values come from Screenmate's own
 `VcsecVehicleLockStatus` enum:
@@ -123,8 +144,9 @@ not in this repository.
 
 - `test/local/screenmate/bdfswitch/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
   and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
-  are rate-limited. It also checks the reconnect rule: only after our own disconnect, only on an
-  unlocked status. Run it with
+  are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on an
+  unlocked status), which starts the window keeper redirects, and its store format. Compile
+  `stubs/`, `src/` and the test together, then run it with
   `java -cp <classes>:<android.jar> local.screenmate.bdfswitch.LockWatchTest`.
 - `test/local/screenmate/bdfswitch/DetachTest.java` runs against a device. It checks that the app's
   detached launch survives adbd hanging up the shell (it once didn't; the fix is `trap '' HUP`).
@@ -184,9 +206,23 @@ A fifth file, `b15`, never connected in a shorter run.
 - **Not yet verified:** that the watcher's reconnect on unlock works in the car, and what statuses 2, 8,
   10 and 12 look like in practice.
 
+### Freeform window keeper (2026-12-24)
+
+Tested with the display back at its stock fullscreen default, using this app's own activity:
+
+- Opened in freeform and resized to 250,120–950,820: the keeper logged `remember`.
+- Closed, then started the way a launcher does (`MAIN` + `LAUNCHER`): within 0.6 s it reopened in
+  freeform at exactly those bounds.
+- Switched to fullscreen: the keeper logged `forget`. The next launcher-style start opened fullscreen.
+- Before the daemon started, `dumpsys activity` showed no activity controller, and none of the 30
+  system_ext apps refer to `setActivityController`. Afterwards it showed the keeper's.
+- Settings in its two-pane layout once didn't record a resize; a fresh Settings window did.
+- **Not yet verified:** taps from Screenmate's own dock or launcher (only `am start` was used), whether
+  the redirect is visible, and other apps.
+
 ## Stop or remove
 
-- Turn the switch off, or from adb run
+- Turn both switches off, or from adb run
   `pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'`.
 - Choose Stock and Apply to remove the calibration overlay, or reboot after uninstalling.
 - `adb uninstall local.screenmate.bdfswitch` removes the app. Its scripts and logs in

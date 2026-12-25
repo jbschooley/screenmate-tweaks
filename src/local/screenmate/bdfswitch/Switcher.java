@@ -61,34 +61,42 @@ final class Switcher {
 
     // Keeps one LockWatch running and restarts it if it dies. mksh opens exec'd fds close-on-exec, so the lock
     // fd has to be handed to flock explicitly (9>&9). The APK path is looked up each time; it changes on update.
+    // Arguments are the daemon's features ("bt", "windows").
     // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
     static final String WATCH_SCRIPT = """
             #!/system/bin/sh
-            # Installed by the Wi-Fi Calibration app. Runs the car lock watcher, one instance only.
-            # Stop: pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'
+            # Installed by the Wi-Fi Calibration app. Runs the car lock watcher / window keeper, one instance.
+            # Stop: kill $(cat /data/local/tmp/lockwatch.pid); pkill -f 'bdfswitch[.]LockWatch'
             exec >> /data/local/tmp/lockwatch.log 2>&1
             exec 9>> /data/local/tmp/lockwatch.lock
             flock -n 9 9>&9 || exit 0
+            echo $$ > /data/local/tmp/lockwatch.pid
             while true; do
               APK=$(pm path local.screenmate.bdfswitch | sed -n 's/^package://p' | head -1)
-              app_process -cp "$APK" / local.screenmate.bdfswitch.LockWatch
+              app_process -cp "$APK" / local.screenmate.bdfswitch.LockWatch "$@"
               echo "$(date '+%m-%d %T') watcher exited ($?), restarting in 10 s"
               sleep 10
             done
             """;
 
+    // Loop shell first (by pid: a pkill -f on its name would also match the shell running this command), then
+    // the daemon ("[.]" keeps pkill from matching itself). Waits for the old loop so its flock is free.
+    static final String STOP_WATCH = "P=" + DIR + "/lockwatch.pid; [ -f $P ] && kill $(cat $P) 2>/dev/null; "
+            + "pkill -f 'bdfswitch[.]LockWatch'; "
+            + "n=0; while [ -f $P ] && kill -0 $(cat $P) 2>/dev/null && [ $n -lt 25 ]; do sleep 0.2; n=$((n+1)); done; "
+            + "rm -f $P; ";
+
+    /** Daemon features from the two switches, both off by default; empty means it shouldn't run. */
+    static String features(Context c) {
+        return ((prefs(c).getBoolean("lockwatch", false) ? "bt " : "")
+                + (prefs(c).getBoolean("windows", false) ? "windows" : "")).trim();
+    }
+
+    /** Restarts the daemon with the current switches, or just stops it when both are off. */
     static String startWatch(Context c, int authWaitMs) throws Exception {
-        return shell(c, detachedCommand(WATCH_SCRIPT, DIR + "/lockwatch.sh", "", "/dev/null"), authWaitMs);
-    }
-
-    /** Loop first so it can't restart the watcher. "[.]" keeps pkill from matching (and killing) this shell. */
-    static String stopWatch(Context c, int authWaitMs) throws Exception {
-        return shell(c, "pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'; echo stopped", authWaitMs);
-    }
-
-    /** Off by default: whoever installs the app only gets the Wi-Fi part unless they turn this on. */
-    static boolean watchEnabled(Context c) {
-        return prefs(c).getBoolean("lockwatch", false);
+        String f = features(c);
+        return shell(c, STOP_WATCH + (f.isEmpty() ? "echo stopped"
+                : detachedCommand(WATCH_SCRIPT, DIR + "/lockwatch.sh", f, "/dev/null")), authWaitMs);
     }
 
     static boolean valid(String choice) {
