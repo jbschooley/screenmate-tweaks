@@ -144,7 +144,7 @@ Reconnect it when (only a phone the watcher disconnected):
 
 | Rule | Signals | Notes |
 |---|---|---|
-| **The driver door opens** (default) | driver door | Not fired by remote climate, Sentry Mode, or loading through other doors. |
+| **The driver door opens** (default) | driver door | Not fired by remote climate or loading through other doors. |
 | The car wakes | power state 2 or 3 | The 1.2.2 rule. Also fires on remote climate and app wake-ups. |
 | The car is unlocked | lock status | Also fires on an unlock from the app. |
 | Any door opens | any door | Also fires when loading the trunk or back seat. |

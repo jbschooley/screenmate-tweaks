@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.2.3 (2026-12-25)
 
 - Pick when the Bluetooth watcher disconnects and reconnects your phone, with two new dropdowns. By default
   it now disconnects when the car powers off or is locked from outside, so remote climate no longer keeps
   your phone connected after you lock and walk away. It reconnects when the driver door opens, so remote
-  climate and Sentry Mode no longer reconnect it while you're away. Other choices: when the car wakes, is
+  climate no longer reconnects it while you're away. Other choices: when the car wakes, is
   unlocked, any door opens, the driver sits down, anyone sits down, or never; and disconnect when the car
   powers off, is locked from outside, or nobody is in it.
 - Reconnecting is tried once each time you get in, so a phone you leave disconnected on purpose stays that
