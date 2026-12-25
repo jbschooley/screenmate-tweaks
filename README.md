@@ -5,9 +5,9 @@ An Android app for the Screenmate One (Teslogic) car screen that does two things
 1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
    flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
    5 GHz usable. The chosen file is re-applied after every boot.
-2. **Phone Bluetooth watcher (optional, off by default).** Screenmate connects your phone's Bluetooth
-   when the car unlocks but never disconnects it, so the phone stays connected until the car sleeps,
-   which can take hours. The watcher disconnects the phone when the car is walk-away locked.
+2. **Phone Bluetooth watcher (optional, off by default).** The screen connects your phone's Bluetooth
+   at boot but never disconnects it, so the phone stays connected until the car sleeps, which can take
+   hours. The watcher disconnects the phone when the car is walk-away locked, and reconnects it on unlock.
 
 Tested on one Screenmate One in a Model Y, firmware 1.1.1 (Android 14 Automotive, build
 `AP2A.240805.005.S4`, `eng.tdrk.20261222.122853`). Nothing here comes from Screenmate or Teslogic.
@@ -42,16 +42,19 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   one of them can be read from a root shell with
   `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
-  It polls `VCSEC_vehicleLockStatus2`, `DI_gear` and `VCFRONT_vehiclePowerState` every 2 s.
+  It polls `VCSEC_vehicleLockStatus2`, `DI_gear` and `VCFRONT_vehiclePowerState` every 2 s. It asks
+  Bluetooth for the phone's state only when the lock status changes, and every 30 s while walk-away
+  locked, because the framework logs every such query.
 - Disconnecting a single Bluetooth device needs the system uid: Android's Bluetooth service rejects
   root (user 0) in its user check. The daemon therefore drops from root to uid 1000, sets up the
   Bluetooth framework by hand, and calls `BluetoothDevice.disconnect()` on Screenmate's preferred audio
-  source, which is the phone. The Tesla's Bluetooth link is left alone.
+  source, which is the phone. On unlock it calls `connect()`. The Tesla's Bluetooth link is left alone.
 - `/data/local/tmp/lockwatch.sh` keeps a single instance (`flock`) and restarts the daemon if it exits.
 
 ## Bluetooth watcher modes
 
-The switch on the app's screen ("Disconnect my phone's Bluetooth when the car walk-away locks"):
+The switch on the app's screen ("Disconnect my phone's Bluetooth when the car walk-away locks, and
+reconnect it on unlock"):
 
 | Switch | Behaviour |
 |---|---|
@@ -63,27 +66,31 @@ While running, the watcher acts on the car's lock status. The values come from S
 
 | Value | Name | Watcher action |
 |---|---|---|
-| 1 | ACTIVE_NFC_UNLOCKED | log only |
+| 1 | ACTIVE_NFC_UNLOCKED | reconnect* |
 | 2 | ACTIVE_NFC_LOCKED | log only |
-| 3 | PASSIVE_SELECTIVE_UNLOCKED | log only |
-| 4 | PASSIVE_BLE_UNLOCKED | log only (seen: phone key near the car) |
+| 3 | PASSIVE_SELECTIVE_UNLOCKED | reconnect* |
+| 4 | PASSIVE_BLE_UNLOCKED | reconnect* (seen: phone key near the car) |
 | **5** | **PASSIVE_BLE_LOCKED** | **disconnect the phone** (seen: walk-away lock, in Park) |
-| 6 | ACTIVE_SELECTIVE_UNLOCKED | log only |
-| 7 | ACTIVE_BLE_UNLOCKED | log only |
+| 6 | ACTIVE_SELECTIVE_UNLOCKED | reconnect* |
+| 7 | ACTIVE_BLE_UNLOCKED | reconnect* |
 | 8 | ACTIVE_BLE_LOCKED | log only |
-| 9 | ACTIVE_UI_UNLOCKED | log only |
+| 9 | ACTIVE_UI_UNLOCKED | reconnect* |
 | 10 | ACTIVE_UI_LOCKED | log only |
-| 11 | ACTIVE_REMOTE_UNLOCKED | log only |
+| 11 | ACTIVE_REMOTE_UNLOCKED | reconnect* |
 | 12 | ACTIVE_REMOTE_LOCKED | log only |
-| 13 | CRASH_UNLOCKED | log only |
-| 14 | PASSIVE_INTERNAL_UNLOCKED | log only |
+| 13 | CRASH_UNLOCKED | reconnect* |
+| 14 | PASSIVE_INTERNAL_UNLOCKED | reconnect* (seen: parked) |
 | 15 | PASSIVE_INTERNAL_LOCKED | log only (seen: **driving**, gear D) |
+
+\* Only if the watcher itself disconnected the phone. The unlocked set is Screenmate's own.
 
 - Only status 5 disconnects, for now. Status 15 is the automatic lock while driving, so "locked" alone
   would be wrong. The other values are only known from their enum names. They're logged so their real
   meaning can be confirmed before acting on them.
 - If the phone reconnects while the car stays at 5, the watcher disconnects it again, at most every 30 s.
-- On unlock Screenmate reconnects the phone itself. The watcher does nothing then.
+- Once the car is unlocked after a walk-away disconnect, the watcher reconnects the phone. Nothing else
+  would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
+  testing. Other locks (2, 8, 10, 12) leave the phone as it is.
 - Every change in lock status, gear, power state or phone connection is logged, one line each, to
   `/data/local/tmp/lockwatch.log`. Each line is synced, because the car can cut power without warning.
   An error is logged once per distinct error, not every poll.
@@ -116,7 +123,8 @@ not in this repository.
 
 - `test/local/screenmate/bdfswitch/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
   and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
-  are rate-limited. Run it with
+  are rate-limited. It also checks the reconnect rule: only after our own disconnect, only on an
+  unlocked status. Run it with
   `java -cp <classes>:<android.jar> local.screenmate.bdfswitch.LockWatchTest`.
 - `test/local/screenmate/bdfswitch/DetachTest.java` runs against a device. It checks that the app's
   detached launch survives adbd hanging up the shell (it once didn't; the fix is `trap '' HUP`).
@@ -171,8 +179,10 @@ A fifth file, `b15`, never connected in a shorter run.
   file was re-applied. The first logged state was `lock=4 gear=1 power=2 phone=connected`: phone key
   near the car, phone connected, watcher idle as intended.
 - Seen while driving: `lock=15 gear=4` (D). The watcher ignores this.
-- **Not yet verified:** that unlocking reconnects the phone after the watcher has disconnected it, and
-  what statuses 2, 8, 10 and 12 look like in practice.
+- On a real stop, the watcher disconnected the phone at the walk-away lock. At the unlock 6 min later
+  (status 4) nothing reconnected it, which is why the watcher now reconnects it itself.
+- **Not yet verified:** that the watcher's reconnect on unlock works in the car, and what statuses 2, 8,
+  10 and 12 look like in practice.
 
 ## Stop or remove
 

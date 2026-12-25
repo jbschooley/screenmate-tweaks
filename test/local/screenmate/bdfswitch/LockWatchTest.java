@@ -19,6 +19,14 @@ public class LockWatchTest {
         check(!LockWatch.shouldDisconnect("5", false, retry), "nothing to do when the phone is off");
         check(!LockWatch.shouldDisconnect("5", true, retry - 1), "rate-limited between attempts");
         check(!LockWatch.shouldDisconnect("?", true, retry), "unknown lock state does nothing");
+
+        check(LockWatch.shouldReconnect("4", true), "walk-up unlock after our disconnect -> reconnect");
+        check(LockWatch.shouldReconnect("14", true), "any unlocked value reconnects");
+        check(!LockWatch.shouldReconnect("4", false), "never connects a phone we didn't disconnect");
+        check(!LockWatch.shouldReconnect("12", true), "app lock after walk-away keeps it off");
+        check(!LockWatch.shouldReconnect("15", true), "driving lock is not an unlock");
+        check(!LockWatch.shouldReconnect("?", true), "unknown does nothing");
+
         System.out.println("LockWatchTest OK");
     }
 

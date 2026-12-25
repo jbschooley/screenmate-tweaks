@@ -55,9 +55,9 @@ public class MainActivity extends Activity {
         root.addView(apply);
 
         android.widget.Switch watch = new android.widget.Switch(this);
-        watch.setText("Disconnect my phone's Bluetooth when the car walk-away locks\n"
-                + "Screenmate connects it on unlock but never disconnects it. Car states are logged to "
-                + Switcher.DIR + "/lockwatch.log.");
+        watch.setText("Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
+                + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps. "
+                + "Car states are logged to " + Switcher.DIR + "/lockwatch.log.");
         watch.setTextSize(16);
         watch.setPadding(0, pad, 0, pad);
         watch.setChecked(Switcher.watchEnabled(this));

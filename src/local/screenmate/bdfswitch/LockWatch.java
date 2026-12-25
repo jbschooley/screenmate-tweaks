@@ -11,14 +11,17 @@ import java.util.Date;
 
 /**
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
- * Logs every change in the car's lock status, gear, power state and the phone's connection, and disconnects
- * the phone (Screenmate's preferred audio source) while the car is walk-away locked.
+ * Logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
+ * the phone (Screenmate's preferred audio source) while the car is walk-away locked, and reconnects it on
+ * unlock (nothing else does: the screen only connects the phone at boot).
  */
 public final class LockWatch { // public: app_process invokes main() by reflection
     static final String VHAL = "android.hardware.automotive.vehicle.IVehicle/default";
     // VCSEC_vehicleLockStatus itself is not found by get_signal; the ...2 copy read the same values (5, 15).
     static final String LOCK = "VCSEC_vehicleLockStatus2", GEAR = "DI_gear", POWER = "VCFRONT_vehiclePowerState";
     static final String WALK_AWAY_LOCKED = "5"; // PASSIVE_BLE_LOCKED; 15 (PASSIVE_INTERNAL_LOCKED) is driving
+    // Screenmate's own "unlocked" set (VcsecVehicleLockStatus): NFC, selective, BLE, UI, remote, crash, internal.
+    static final java.util.Set<String> UNLOCKED = java.util.Set.of("1", "3", "4", "6", "7", "9", "11", "13", "14");
     static final long POLL_MS = 2000, RETRY_MS = 30000;
 
     public static void main(String[] args) throws Exception {
@@ -31,27 +34,40 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         Class<?> bsm = Class.forName("android.os.BluetoothServiceManager");
         Class.forName("android.bluetooth.BluetoothFrameworkInitializer")
                 .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
-        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
         log("started, uid " + Os.getuid());
 
-        String last = null, lastError = null;
-        long lastDisconnect = 0;
+        String last = null, lastError = null, lastLock = null;
+        long lastDisconnect = 0, lastBtCheck = 0;
+        boolean weDisconnected = false, connected = false;
+        BluetoothDevice phone = null;
         while (true) {
             try {
+                long now = System.currentTimeMillis();
                 String lock = signal(LOCK);
-                BluetoothDevice phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(bt);
-                boolean connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
+                // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
+                // when the lock changes, and every RETRY_MS while walk-away locked.
+                if (!lock.equals(lastLock) || (WALK_AWAY_LOCKED.equals(lock) && now - lastBtCheck >= RETRY_MS)) {
+                    phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(adapter);
+                    connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
+                    lastBtCheck = now;
+                }
+                lastLock = lock;
                 String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
                         + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
                 if (!state.equals(last)) log(state);
                 last = state;
-                lastError = null;
-                long now = System.currentTimeMillis();
                 if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
                     lastDisconnect = now;
-                    log("walk-away locked: disconnect " + phone.getAddress() + " -> "
-                            + BluetoothDevice.class.getMethod("disconnect").invoke(phone) + " (0 = success)");
+                    Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
+                    log("walk-away locked: disconnect " + phone.getAddress() + " -> " + rc + " (0 = success)");
+                    if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; }
+                } else if (shouldReconnect(lock, weDisconnected) && phone != null) {
+                    weDisconnected = false;
+                    log("unlocked: reconnect " + phone.getAddress() + " -> "
+                            + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
                 }
+                lastError = null;
             } catch (Exception e) {
                 // Once per distinct error, not every poll; clearing last logs the state again on recovery.
                 String err = "ERROR " + e;
@@ -66,6 +82,11 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
     /** Only on walk-away lock, and at most every RETRY_MS so a phone that reconnects is dropped again. */
     static boolean shouldDisconnect(String lock, boolean phoneConnected, long sinceLastMs) {
         return WALK_AWAY_LOCKED.equals(lock) && phoneConnected && sinceLastMs >= RETRY_MS;
+    }
+
+    /** Undo our own disconnect once the car is unlocked; other locks (app, key card) keep it off. */
+    static boolean shouldReconnect(String lock, boolean weDisconnected) {
+        return weDisconnected && UNLOCKED.contains(lock);
     }
 
     static String signal(String name) throws Exception {
