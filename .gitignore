@@ -3,3 +3,5 @@ build/
 *.idsig
 # Signing key: anyone holding it could publish updates that install over people's copies.
 debug.keystore
+*.p12
+*.jks

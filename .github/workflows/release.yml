@@ -1,0 +1,57 @@
+# Builds the signed APK. A pushed v* tag also publishes it as a GitHub release; a manual run only builds,
+# to check the pipeline without releasing.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # build.sh numbers the version by commit count and names it by tag
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" > /dev/null
+
+      - name: Unit tests
+        run: |
+          AJ=$ANDROID_HOME/platforms/android-35/android.jar
+          javac --release 17 -Xlint:-options -cp "$AJ" -d "$RUNNER_TEMP/test" stubs/android/app/IActivityController.java \
+            $(find src -name '*.java') test/tech/bitzero/screenmatetweaks/LockWatchTest.java
+          java -cp "$RUNNER_TEMP/test:$AJ" tech.bitzero.screenmatetweaks.LockWatchTest
+
+      - name: Build and sign
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "KEYSTORE_B64 secret is not set"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          KEYSTORE="$RUNNER_TEMP/release.p12" sh build.sh
+          rm -f "$RUNNER_TEMP/release.p12"
+          sha256sum screenmate-tweaks.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenmate-tweaks
+          path: screenmate-tweaks.apk
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" screenmate-tweaks.apk --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

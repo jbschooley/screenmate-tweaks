@@ -151,8 +151,23 @@ build-tools 35.0.0 and `platforms;android-35`. It needs JDK 17 or newer.
 ANDROID_HOME=/path/to/sdk sh build.sh   # default SDK path: /opt/homebrew/share/android-commandlinetools
 ```
 
-The first build creates `debug.keystore`. Keep it: updates must be signed with the same key. It is
-not in this repository.
+Without a key configured, the first build creates `debug.keystore` and signs with it. Release builds
+use a dedicated key, given by environment variables (PKCS12, one password for store and key):
+
+```sh
+KEYSTORE=/path/to/release.p12 KEYSTORE_PASS=... KEY_ALIAS=screenmatetweaks sh build.sh
+```
+
+The version comes from git: `git describe` names it (a `v1.1` tag gives `1.1`) and the commit count
+numbers it. Android only installs a build over another one signed with the same key, so keep the release
+key: losing it means everyone has to uninstall before the next update. No key is in this repository.
+
+### Releases
+
+`.github/workflows/release.yml` runs the unit tests, then builds and signs the APK with the release key
+from the repository secrets `KEYSTORE_B64` (the keystore, base64), `KEYSTORE_PASS` and `KEY_ALIAS`.
+Pushing a `v*` tag publishes the APK as a GitHub release. A manual run of the workflow only builds, and
+keeps the APK as a run artifact.
 
 ## Tests
 
