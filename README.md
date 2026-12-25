@@ -166,7 +166,8 @@ the power state fired 19-85 s earlier and works with Walk-Away Lock turned off.
 - A Screenmate One whose adbd listens on TCP port 5555. On the tested Screenmate it did
   (`persist.adb.tcp.port=5555`). Whether that is the factory default is unverified.
 - Install: `adb install screenmate-tweaks.apk`. To update, use `adb install -r` with an APK signed with
-  the same key.
+  the same key. From 1.2.3 an update restarts the watcher on the new code by itself (the calibration file
+  isn't re-applied). Before 1.2.3 the old watcher kept running until a reboot or a switch change.
 - Upgrading from the earlier "Wi-Fi Calibration" app (`local.screenmate.bdfswitch`): it's a different
   package, so settings don't carry over. Uninstall it (`adb uninstall local.screenmate.bdfswitch`),
   install this one, and set the switches and calibration file again. Its watcher, if running, is

@@ -5,11 +5,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
 
-/** Starts the daemon if a feature is on, and re-applies the saved calibration file (a reboot drops the overlay). */
+/**
+ * At boot: starts the daemon if a feature is on, and re-applies the saved calibration file (a reboot drops the
+ * overlay). After an app update: restarts the daemon only, since the old one keeps running the old APK's code.
+ */
 public class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
-        String choice = Switcher.saved(c);
+        boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction());
+        if (!boot && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) return;
+        // An update leaves the overlay mounted, and re-applying it would restart the modem for nothing.
+        String choice = boot ? Switcher.saved(c) : "stock";
         boolean watch = !Switcher.features(c).isEmpty();
         if ("stock".equals(choice) && !watch) return; // nothing to do
         PendingResult done = goAsync();

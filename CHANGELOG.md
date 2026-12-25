@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Updating the app now restarts the Bluetooth watcher and window keeper on the new version. Before, the
+  old version kept running until a reboot or until a switch was changed.
+
 ## 1.2.2 (2026-12-25)
 
 - The Bluetooth watcher now goes by the car's power state instead of the lock status: it disconnects
