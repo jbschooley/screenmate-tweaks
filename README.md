@@ -7,7 +7,8 @@ Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen
    5 GHz usable. The chosen file is re-applied after every boot.
 2. **Phone Bluetooth watcher (optional, off by default).** The screen connects your phone's Bluetooth
    at boot but never disconnects it, so the phone stays connected until the car sleeps, which can take
-   hours. The watcher disconnects the phone when the car is locked from outside, and reconnects it on unlock.
+   hours. The watcher disconnects the phone when the car powers off, and reconnects it when the car wakes
+   (or, if picked instead, when it's locked from outside and unlocked).
 3. **Freeform window keeper (optional, off by default).** Android on this screen saves each app's
    freeform window position but never applies it. The keeper reopens apps you left in freeform in
    freeform, where they were. Apps you left fullscreen open fullscreen.
@@ -108,7 +109,7 @@ The app has four switches, all off by default:
 | Switch | Off | On |
 |---|---|---|
 | Phone Bluetooth ("Disconnect my phone's Bluetooth when I leave the car, and reconnect it when I'm back") | No Bluetooth watching. | Watches the car, now and at every boot. |
-| Trigger (dropdown under it; greyed out while Phone Bluetooth is off) | — | **Lock** (default): lock from outside disconnects, unlock reconnects. **Power**: power state 1 (off) disconnects, 2 or 3 reconnects. |
+| Trigger (dropdown under it; greyed out while Phone Bluetooth is off) | — | **Power** (default): power state 1 (off) disconnects, 2 or 3 reconnects. **Lock**: lock from outside disconnects, unlock reconnects. |
 | Car state log ("Log car states"; greyed out while Phone Bluetooth is off) | Only disconnects, reconnects and errors are logged. | Also logs every change in lock status, gear, power state and phone connection. |
 | Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
 | Call overlay ("Show calls in a small overlay instead of the full call screen") | Stock call screen. | Calls show in the pill; the stock call screen opens only from its expand button. |
@@ -118,7 +119,21 @@ Changing either switch restarts the daemon with the features that are on, or sto
 Below the switches, the Wi-Fi calibration file is picked from a dropdown and applied with **Apply**. The
 log under it shows the last switch and the Board version the firmware reports.
 
-While running, the watcher acts on the car's lock status. The values come from Screenmate's own
+By default the watcher acts on the car's power state (`VCFRONT_vehiclePowerState`):
+
+- In the car it read 3 while on, 2 when idle (also when the car shut itself off with the driver still
+  sitting there), and 1 once nobody was using it. 1 disconnects at once, even with someone inside; 2 or 3
+  reconnects. Getting out it went 1, 2, 1 within a minute, so the phone may drop and come back as the
+  driver walks off. On three walk-aways power first reached 1 19-85 s before the walk-away lock, and it
+  doesn't need Walk-Away Lock turned on.
+- It comes pushed from `car_service` as property `0x21400424`. Nothing maps signal names to property IDs,
+  so it was found by snapshotting every vendor property while the power state went 1, 2, 1; it was the
+  only one that followed. Reading all 2,475 properties in one go crashed the Vehicle HAL once
+  (car_service, the launcher and System UI restarted with it), so don't repeat that.
+- The watcher remembers its own disconnect in `/data/local/tmp/btstate.txt`, so a restarted daemon still
+  reconnects the phone. It never connects a phone it didn't disconnect.
+
+With the lock trigger it acts on the car's lock status instead. The values come from Screenmate's own
 `VcsecVehicleLockStatus` enum:
 
 | Value | Name | Watcher action |
@@ -145,19 +160,9 @@ While running, the watcher acts on the car's lock status. The values come from S
   and 10 is the touchscreen lock, which you may use from inside, so "locked" alone would be wrong. Only 5
   and 15 have been seen in the car; the others are known from their enum names.
 - If the phone reconnects while the car stays locked, the watcher disconnects it again, at most every 30 s.
-- The watcher remembers its own disconnect in `/data/local/tmp/btstate.txt`, so a restarted daemon still
-  reconnects the phone. It never connects a phone it didn't disconnect.
 - Once the car is unlocked after the watcher's disconnect, the watcher reconnects the phone. Nothing else
   would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
   testing. Locks 10 and 15 leave the phone as it is.
-- With the power trigger, `VCFRONT_vehiclePowerState` decides instead. Nothing maps signal names to
-  property IDs, so `0x21400424` was found by snapshotting every vendor property while the power state went
-  1, 2, 1; it was the only one that followed. Reading all 2,475 properties in one go crashed the Vehicle
-  HAL once (car_service, the launcher and System UI restarted with it), so don't repeat that. In the car it read 3 while on, 2 when idle (also when the car
-  shut itself off with the driver still sitting there), and 1 once nobody was using it. 1 disconnects at
-  once and 2 or 3 reconnects. Getting out it went 1, 2, 1 within a minute, so the phone may drop and come
-  back as the driver walks off. On three walk-aways power first reached 1
-  19-85 s before the walk-away lock. It doesn't need Walk-Away Lock turned on. Experimental.
 - Disconnects, reconnects and errors are logged to `/data/local/tmp/lockwatch.log`. With the car state
   log on, every change in lock status, gear, power state or phone connection is too, one line each.
   Each line is synced, because the car can cut power without warning. An error is logged once per

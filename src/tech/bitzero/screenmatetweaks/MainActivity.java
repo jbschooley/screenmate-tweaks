@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private TextView fixStatus, log;
     private android.widget.Switch stateLog;
     private Spinner trigger;
-    private static final String[] TRIGGERS = {"lock", "power"};
+    private static final String[] TRIGGERS = {"power", "lock"};
     private int pad;
 
     @Override protected void onCreate(Bundle b) {
@@ -40,15 +40,15 @@ public class MainActivity extends Activity {
                 + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
         trigger = new Spinner(this);
         ArrayAdapter<String> triggers = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, new String[]{
-                "When the car is locked from outside (key card, walk-away, phone key, app); reconnect on unlock",
-                "When the car powers off, even with someone inside; reconnect when it wakes"});
+                "When the car powers off, even with someone inside; reconnect when it wakes",
+                "When the car is locked from outside (key card, walk-away, phone key, app); reconnect on unlock"});
         triggers.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         trigger.setAdapter(triggers);
-        String savedTrigger = Switcher.prefs(this).getString("bttrigger", "lock");
+        String savedTrigger = Switcher.prefs(this).getString("bttrigger", "power");
         trigger.setSelection(java.util.Arrays.asList(TRIGGERS).indexOf(savedTrigger));
         trigger.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> p, android.view.View v, int i, long id) {
-                if (TRIGGERS[i].equals(Switcher.prefs(MainActivity.this).getString("bttrigger", "lock"))) return; // initial layout
+                if (TRIGGERS[i].equals(Switcher.prefs(MainActivity.this).getString("bttrigger", "power"))) return; // initial layout
                 Switcher.prefs(MainActivity.this).edit().putString("bttrigger", TRIGGERS[i]).apply();
                 restartWatch("Bluetooth trigger");
             }

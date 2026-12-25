@@ -11,11 +11,11 @@ import java.util.Date;
 
 /**
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
- * Arguments pick the features: "bt" (with "btlog" to log car states, "btpower" to trigger on the power state
- * instead of the lock status), "windows" and "callui".
+ * Arguments pick the features: "bt" (with "btlog" to log car states, "btlock" to trigger on the lock status
+ * instead of the power state), "windows" and "callui".
  * bt: logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
- * the phone (Screenmate's preferred audio source) while the car is locked from outside, and reconnects it on
- * unlock (nothing else does: the screen only connects the phone at boot).
+ * the phone (Screenmate's preferred audio source) when the car powers off (or is locked from outside), and
+ * reconnects it when the car wakes (or is unlocked); nothing else does: the screen only connects the phone at boot.
  * windows: WindowKeeper, which makes apps left in freeform reopen in freeform where they were.
  */
 public final class LockWatch { // public: app_process invokes main() by reflection
@@ -41,7 +41,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         java.util.List<String> features = java.util.Arrays.asList(args);
         boolean bt = features.contains("bt"), windows = features.contains("windows"), callui = features.contains("callui");
         boolean logStates = features.contains("btlog"); // actions and errors are logged either way
-        boolean powerTrigger = features.contains("btpower"); // else the lock status triggers
+        boolean powerTrigger = !features.contains("btlock"); // the power state triggers unless asked otherwise
         Looper.prepareMainLooper(); // BluetoothAdapter's Handler needs one
         // Opened while still root: after the uid drop, /data/local/tmp (shell-owned) can't be opened anew.
         java.nio.channels.FileChannel store = windows || callui
