@@ -11,7 +11,7 @@ import java.util.Date;
 
 /**
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
- * Arguments pick the features: "bt" and/or "windows".
+ * Arguments pick the features: "bt" (with "btlog" to log car states) and/or "windows".
  * bt: logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
  * the phone (Screenmate's preferred audio source) while the car is walk-away locked, and reconnects it on
  * unlock (nothing else does: the screen only connects the phone at boot).
@@ -30,6 +30,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
     public static void main(String[] args) throws Exception {
         java.util.List<String> features = java.util.Arrays.asList(args);
         boolean bt = features.contains("bt"), windows = features.contains("windows");
+        boolean logStates = features.contains("btlog"); // actions and errors are logged either way
         Looper.prepareMainLooper(); // BluetoothAdapter's Handler needs one
         // Opened while still root: after the uid drop, /data/local/tmp (shell-owned) can't be opened anew.
         java.nio.channels.FileChannel store = windows
@@ -68,7 +69,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     lastLock = lock;
                     String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
                             + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
-                    if (!state.equals(last)) log(state);
+                    if (logStates && !state.equals(last)) log(state);
                     last = state;
                     if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
                         lastDisconnect = now;

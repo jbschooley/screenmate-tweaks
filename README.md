@@ -78,11 +78,12 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
 
 ## Switches and Bluetooth watcher modes
 
-The app has two switches, both off by default:
+The app has three switches, all off by default:
 
 | Switch | Off | On |
 |---|---|---|
 | Phone Bluetooth ("Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock") | No Bluetooth watching. | Watches the lock status, now and at every boot. |
+| Car state log ("Log car states"; greyed out while Phone Bluetooth is off) | Only disconnects, reconnects and errors are logged. | Also logs every change in lock status, gear, power state and phone connection. |
 | Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
 
 Changing either switch restarts the daemon with the features that are on, or stops it when both are off.
@@ -120,9 +121,10 @@ While running, the watcher acts on the car's lock status. The values come from S
 - Once the car is unlocked after a walk-away disconnect, the watcher reconnects the phone. Nothing else
   would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
   testing. Other locks (2, 8, 10, 12) leave the phone as it is.
-- Every change in lock status, gear, power state or phone connection is logged, one line each, to
-  `/data/local/tmp/lockwatch.log`. Each line is synced, because the car can cut power without warning.
-  An error is logged once per distinct error, not every poll.
+- Disconnects, reconnects and errors are logged to `/data/local/tmp/lockwatch.log`. With the car state
+  log on, every change in lock status, gear, power state or phone connection is too, one line each.
+  Each line is synced, because the car can cut power without warning. An error is logged once per
+  distinct error, not every poll.
 
 ## Requirements and install
 

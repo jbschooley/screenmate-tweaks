@@ -61,7 +61,7 @@ final class Switcher {
 
     // Keeps one LockWatch running and restarts it if it dies. mksh opens exec'd fds close-on-exec, so the lock
     // fd has to be handed to flock explicitly (9>&9). The APK path is looked up each time; it changes on update.
-    // Arguments are the daemon's features ("bt", "windows").
+    // Arguments are the daemon's features ("bt", "btlog", "windows").
     // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
     static final String WATCH_SCRIPT = """
             #!/system/bin/sh
@@ -87,9 +87,10 @@ final class Switcher {
             + "n=0; while [ -f $P ] && kill -0 $(cat $P) 2>/dev/null && [ $n -lt 25 ]; do sleep 0.2; n=$((n+1)); done; "
             + "rm -f $P; ";
 
-    /** Daemon features from the two switches, both off by default; empty means it shouldn't run. */
+    /** Daemon features from the switches, all off by default; empty means it shouldn't run. */
     static String features(Context c) {
-        return ((prefs(c).getBoolean("lockwatch", false) ? "bt " : "")
+        boolean bt = prefs(c).getBoolean("lockwatch", false);
+        return ((bt ? "bt " : "") + (bt && prefs(c).getBoolean("lockwatchlog", false) ? "btlog " : "")
                 + (prefs(c).getBoolean("windows", false) ? "windows" : "")).trim();
     }
 

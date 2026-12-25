@@ -22,6 +22,7 @@ public class MainActivity extends Activity {
     private Spinner file;
     private Button apply;
     private TextView fixStatus, log;
+    private android.widget.Switch stateLog;
     private int pad;
 
     @Override protected void onCreate(Bundle b) {
@@ -34,8 +35,13 @@ public class MainActivity extends Activity {
         root.addView(heading("Screenmate fixes"));
         root.addView(feature("lockwatch", "Phone Bluetooth",
                 "Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
-                + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps. "
-                + "Car states are logged to " + Switcher.DIR + "/lockwatch.log."));
+                + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
+        stateLog = feature("lockwatchlog", "Car state log", "Log car states\n"
+                + "Every change in lock status, gear, power state and the phone's connection, one line each, to "
+                + Switcher.DIR + "/lockwatch.log. Disconnects, reconnects and errors are logged either way.");
+        stateLog.setPadding(3 * pad, pad, 0, pad); // under the Bluetooth switch it depends on
+        stateLog.setEnabled(Switcher.prefs(this).getBoolean("lockwatch", false));
+        root.addView(stateLog);
         root.addView(feature("windows", "Freeform windows",
                 "Reopen apps I left in freeform in freeform, where they were\n"
                 + "Android on this screen saves window positions but never applies them. Apps opened from the "
@@ -92,6 +98,7 @@ public class MainActivity extends Activity {
         sw.setChecked(Switcher.prefs(this).getBoolean(key, false));
         sw.setOnCheckedChangeListener((v, on) -> {
             Switcher.prefs(this).edit().putBoolean(key, on).apply();
+            if (key.equals("lockwatch")) stateLog.setEnabled(on);
             show(fixStatus, (on ? "Turning on " : "Turning off ") + name + " …");
             background(fixStatus, () -> show(fixStatus, name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
         });
