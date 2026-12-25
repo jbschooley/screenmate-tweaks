@@ -61,7 +61,7 @@ final class Switcher {
 
     // Keeps one LockWatch running and restarts it if it dies. mksh opens exec'd fds close-on-exec, so the lock
     // fd has to be handed to flock explicitly (9>&9). The APK path is looked up each time; it changes on update.
-    // Arguments are the daemon's features ("bt", "btlog", "windows", "callui").
+    // Arguments are the daemon's features ("bt", "btlog", "connect=…", "disconnect=…", "btretry", "windows", "callui").
     // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
     static final String WATCH_SCRIPT = """
             #!/system/bin/sh
@@ -91,6 +91,9 @@ final class Switcher {
     static String features(Context c) {
         boolean bt = prefs(c).getBoolean("lockwatch", false);
         return ((bt ? "bt " : "") + (bt && prefs(c).getBoolean("lockwatchlog", false) ? "btlog " : "")
+                + (bt ? "connect=" + mode(c, "btconnect", LockWatch.CONNECT_MODES) + " " : "")
+                + (bt ? "disconnect=" + mode(c, "btdisconnect", LockWatch.DISCONNECT_MODES) + " " : "")
+                + (bt && prefs(c).getBoolean("btretry", false) ? "btretry " : "")
                 + (prefs(c).getBoolean("windows", false) ? "windows " : "")
                 + (prefs(c).getBoolean("calloverlay", false) ? "callui" : "")).trim();
     }
@@ -131,6 +134,12 @@ final class Switcher {
                 + "cmd wifi set-wifi-enabled disabled; sleep 2; cmd wifi set-wifi-enabled enabled; "
                 + "[ \"$S\" = 1 ] && cmd wifi set-scan-always-available enabled; fi; "
                 + "echo \"Wi-Fi country: $(cmd wifi get-country-code | sed 's/.*= //')\"", authWaitMs);
+    }
+
+    /** The saved mode, or the default (first) one; only known modes reach the root shell. */
+    static String mode(Context c, String key, java.util.List<String> modes) {
+        String m = prefs(c).getString(key, modes.get(0));
+        return modes.contains(m) ? m : modes.get(0);
     }
 
     static boolean valid(String choice) {

@@ -25,6 +25,16 @@ final class CarEvents extends ICarPropertyEventListener.Stub implements IBinder.
      * all 2,475 properties once crashed the Vehicle HAL, which took car_service, the launcher and System UI with it.
      */
     static final int POWER = 0x21400424;
+    /*
+     * The rest come from the name-to-ID table in Teslogic's Vehicle HAL library (lib64/
+     * android.hardware.automotive.vehicle.impl-teslogic.so, .data.rel.ro: low 12 bits, name, CAN message),
+     * read from the firmware file, not the car. That table also gives LOCK and POWER above, and Screenmate's
+     * own app subscribes to ANY_DOOR and OCCUPANTS. Values: 0 or 1, OCCUPANTS a count.
+     */
+    static final int DRIVER_PRESENT = 0x2140039f; // VCFRONT_UP_driverPresent: seated with the door shut
+    static final int DRIVER_DOOR = 0x214003a0;    // VCFRONT_UP_frontDriverDoorOpen
+    static final int ANY_DOOR = 0x214003af;       // VCFRONT_anyDoorOpen
+    static final int OCCUPANTS = 0x21400403;      // VCFRONT_occupantCount
 
     private final Map<Integer, String> values = new HashMap<>(); // guarded by this
     private long version;                                       // guarded by this; bumped on every change

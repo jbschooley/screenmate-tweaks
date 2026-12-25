@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Pick when the Bluetooth watcher disconnects and reconnects your phone, with two new dropdowns. By default
+  it now disconnects when the car powers off or is locked from outside, so remote climate no longer keeps
+  your phone connected after you lock and walk away. It reconnects when the driver door opens, so remote
+  climate and Sentry Mode no longer reconnect it while you're away. Other choices: when the car wakes, is
+  unlocked, any door opens, the driver sits down, anyone sits down, or never; and disconnect when the car
+  powers off, is locked from outside, or nobody is in it.
+- Reconnecting is tried once each time you get in, so a phone you leave disconnected on purpose stays that
+  way. A new "Keep trying to connect" switch (off by default) retries every 30 seconds instead.
+- Fixed: if a reconnect failed because your phone was out of range (for example when remote climate woke
+  the car), the watcher gave up and didn't reconnect when you actually got in.
 - Updating the app now restarts the Bluetooth watcher and window keeper on the new version. Before, the
   old version kept running until a reboot or until a switch was changed.
 - New Wi-Fi country setting: force the Wi-Fi country code (for example US) where Screenmate's hotspot gets

@@ -22,7 +22,24 @@ public class MainActivity extends Activity {
     private Spinner file;
     private Button apply;
     private TextView fixStatus, log;
-    private android.widget.Switch stateLog;
+    private android.widget.Switch stateLog, retry;
+    private final java.util.List<Spinner> btModes = new java.util.ArrayList<>();
+    // Same order as LockWatch.CONNECT_MODES and DISCONNECT_MODES.
+    private static final String[] CONNECT_LABELS = {
+            "The driver door opens",
+            "The car wakes (also remote climate and app wake-ups)",
+            "The car is unlocked",
+            "Any door opens (also loading the trunk or back seat)",
+            "The driver sits down (seated, door closed)",
+            "Anyone sits down, in any seat",
+            "Never (only disconnect)",
+    };
+    private static final String[] DISCONNECT_LABELS = {
+            "The car powers off or is locked from outside",
+            "The car powers off (not while climate keeps it on)",
+            "The car is locked from outside",
+            "Nobody is in the car (seats empty, doors closed)",
+    };
     private int pad;
 
     @Override protected void onCreate(Bundle b) {
@@ -34,13 +51,21 @@ public class MainActivity extends Activity {
 
         root.addView(heading("Screenmate fixes"));
         root.addView(feature("lockwatch", "Phone Bluetooth",
-                "Disconnect my phone's Bluetooth when the car powers off, and reconnect it when the car wakes\n"
-                + "Screenmate only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
+                "Disconnect my phone's Bluetooth when I leave the car, and reconnect it when I get back in\n"
+                + "Screenmate only connects the phone at boot, so it otherwise stays connected until the car sleeps. "
+                + "It only reconnects a phone it disconnected."));
+        root.addView(mode("btdisconnect", "Disconnect my phone when", LockWatch.DISCONNECT_MODES, DISCONNECT_LABELS));
+        root.addView(mode("btconnect", "Reconnect it when", LockWatch.CONNECT_MODES, CONNECT_LABELS));
+        retry = feature("btretry", "Keep retrying", "Keep trying to connect\n"
+                + "Try again every 30 s while the connect condition lasts, until the phone connects. Off: one try "
+                + "each time it starts, so a phone you leave disconnected on purpose stays that way.");
+        retry.setPadding(3 * pad, pad, 0, pad);
+        root.addView(retry);
         stateLog = feature("lockwatchlog", "Car state log", "Log car states\n"
-                + "Every change in lock status, gear, power state and the phone's connection, one line each, to "
+                + "Every change in power state, lock status, doors, seats, gear and the phone's connection, one line each, to "
                 + Switcher.DIR + "/lockwatch.log. Disconnects, reconnects and errors are logged either way.");
         stateLog.setPadding(3 * pad, pad, 0, pad); // under the Bluetooth switch it depends on
-        stateLog.setEnabled(Switcher.prefs(this).getBoolean("lockwatch", false));
+        btEnabled(Switcher.prefs(this).getBoolean("lockwatch", false));
         root.addView(stateLog);
         root.addView(feature("windows", "Freeform windows",
                 "Reopen apps I left in freeform in freeform, where they were\n"
@@ -133,11 +158,46 @@ public class MainActivity extends Activity {
         sw.setChecked(Switcher.prefs(this).getBoolean(key, false));
         sw.setOnCheckedChangeListener((v, on) -> {
             Switcher.prefs(this).edit().putBoolean(key, on).apply();
-            if (key.equals("lockwatch")) stateLog.setEnabled(on);
+            if (key.equals("lockwatch")) btEnabled(on);
             show(fixStatus, (on ? "Turning on " : "Turning off ") + name + " …");
             background(fixStatus, () -> show(fixStatus, name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
         });
         return sw;
+    }
+
+    /** A labelled dropdown for one of the watcher's modes (pref key); a change restarts the daemon. */
+    private LinearLayout mode(String key, String name, java.util.List<String> modes, String[] labels) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(3 * pad, pad / 2, 0, pad / 2);
+        TextView t = new TextView(this);
+        t.setText(name);
+        t.setTextSize(16);
+        row.addView(t);
+        Spinner sp = new Spinner(this);
+        ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(a);
+        sp.setSelection(modes.indexOf(Switcher.mode(this, key, modes)), false);
+        sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> p, android.view.View v, int i, long id) {
+                if (modes.get(i).equals(Switcher.mode(MainActivity.this, key, modes))) return; // initial selection
+                Switcher.prefs(MainActivity.this).edit().putString(key, modes.get(i)).apply();
+                show(fixStatus, name + ": " + labels[i] + " …");
+                background(fixStatus, () -> show(fixStatus, name + ": " + Switcher.startWatch(MainActivity.this, AUTH_WAIT_MS).trim()));
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> p) { }
+        });
+        btModes.add(sp);
+        row.addView(sp);
+        return row;
+    }
+
+    /** The Bluetooth watcher's options only matter while it's on. */
+    private void btEnabled(boolean on) {
+        stateLog.setEnabled(on);
+        retry.setEnabled(on);
+        for (Spinner sp : btModes) sp.setEnabled(on);
     }
 
     @Override protected void onResume() {
