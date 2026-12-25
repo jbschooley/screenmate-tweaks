@@ -124,6 +124,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         // One try per arrival (or every RETRY_MS with retry on); the flag stays until the phone is
                         // up, so a failed try (phone out of range) gets another go at the next arrival.
                         lastAttempt = now;
+                        lastDisconnect = 0; // the rate limit is for a phone coming back by itself, not after an arrival
                         log("connect (" + connectMode + ", " + describe(car) + "): " + phone.getAddress() + " -> "
                                 + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
                     }

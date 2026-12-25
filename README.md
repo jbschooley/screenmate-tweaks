@@ -165,6 +165,12 @@ Reconnect it when (only a phone the watcher disconnected):
   remote climate on and locked `2 5 0 0 0 0`; unlocked and loading `2 4 0 1 0 0`; driver door opened
   `2 4 1 1 0 0`; sat down, door shut `2 4 0 0 1 1` (6 s after opening); driving `3 15 0 0 1 1`.
   Sentry Mode left the power state at 1.
+- Tested with the defaults at 14:05–14:07 the same day. Getting out, the power state went to 1 about 1 s
+  after the door shut and the phone was disconnected then, 4 s before the walk-away lock. Opening the
+  driver door again reconnected it in the same second. A front passenger counted in the occupant count
+  (driver present stayed 0), and opening a rear door didn't reconnect. Disconnects used to be held 30 s
+  apart even after a reconnect, which kept the phone connected for a few seconds after that brief
+  re-entry; the 30 s limit now only applies until the next reconnect.
 - The power state read 3 while on, 2 when idle (also when the car shut itself off with the driver still
   sitting there, and with climate on and nobody in it), and 1 once nobody was using it. Getting out it went
   1, 2, 1 within a minute. On three walk-aways power first reached 1 19-85 s before the walk-away lock.
