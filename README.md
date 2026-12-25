@@ -165,7 +165,7 @@ key: losing it means everyone has to uninstall before the next update. No key is
 ### Releases
 
 `.github/workflows/release.yml` runs the unit tests, then builds and signs the APK with the release key
-from the repository secrets `KEYSTORE_B64` (the keystore, base64), `KEYSTORE_PASS` and `KEY_ALIAS`.
+from the repository secrets `KEYSTORE_B64` (the keystore, base64) and `KEYSTORE_PASS`.
 Pushing a `v*` tag publishes the APK as a GitHub release. A manual run of the workflow only builds, and
 keeps the APK as a run artifact.
 
