@@ -10,7 +10,8 @@ rm -rf build && mkdir -p build/classes build/dex
 # stubs/ holds hidden framework interfaces: compiled against, never packaged (-implicit:none).
 javac --release 17 -Xlint:-options -cp "$AJ" -sourcepath stubs -implicit:none -d build/classes $(find src -name '*.java')
 "$BT/d8" --min-api 34 --lib "$AJ" --output build/dex $(find build/classes -name '*.class')
-"$BT/aapt2" link -o build/unsigned.apk --manifest AndroidManifest.xml -I "$AJ" \
+"$BT/aapt2" compile --dir res -o build/res.zip
+"$BT/aapt2" link -o build/unsigned.apk --manifest AndroidManifest.xml -I "$AJ" build/res.zip \
   --min-sdk-version 34 --target-sdk-version 34 --version-code 1 --version-name 1.0
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
 "$BT/zipalign" -f -p 4 build/unsigned.apk build/aligned.apk

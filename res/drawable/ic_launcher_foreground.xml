@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A screen with three tweak sliders. 108 dp canvas; everything stays inside the 66 dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:pathData="M31,33 H77 A5,5 0 0 1 82,38 V70 A5,5 0 0 1 77,75 H31 A5,5 0 0 1 26,70 V38 A5,5 0 0 1 31,33 Z" />
+    <path android:strokeColor="#9FB3C8" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M35,45 H73 M35,54 H73 M35,63 H73" />
+    <path android:fillColor="#4FC3F7"
+        android:pathData="M39,45 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M57,54 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M45,63 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>
