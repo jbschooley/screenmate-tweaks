@@ -33,6 +33,8 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
     static final String POWER_OFF = "1";
     static final java.util.Set<String> POWERED_ON = java.util.Set.of("2", "3");
     static final String WINDOWS_STORE = "/data/local/tmp/windows.txt";
+    /** "1" while the phone is off because we disconnected it, so a restarted daemon still reconnects it. */
+    static final String BT_STATE = "/data/local/tmp/btstate.txt";
     static final long POLL_MS = 2000, RETRY_MS = 30000;
 
     public static void main(String[] args) throws Exception {
@@ -44,6 +46,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         // Opened while still root: after the uid drop, /data/local/tmp (shell-owned) can't be opened anew.
         java.nio.channels.FileChannel store = windows || callui
                 ? new java.io.RandomAccessFile(WINDOWS_STORE, "rw").getChannel() : null;
+        java.nio.channels.FileChannel btState = bt ? new java.io.RandomAccessFile(BT_STATE, "rw").getChannel() : null;
         // Bluetooth only accepts disconnect() from the active user with BLUETOOTH_PRIVILEGED or the system uid;
         // root (user 0) fails its user check. The log fd was opened by the root shell, so it stays writable.
         Os.setgid(1000);
@@ -62,7 +65,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         CarEvents events = null;
         String last = null, lastError = null, lastLock = null, lastPower = null, subscribeError = null;
         long lastDisconnect = 0, lastBtCheck = 0, lastSubscribe = 0;
-        boolean weDisconnected = false, connected = false;
+        boolean weDisconnected = bt && readFlag(btState), connected = false;
         BluetoothDevice phone = null;
         while (true) {
             long seen = 0; // events.version() this tick read, so a change during it wakes the next one
@@ -111,9 +114,10 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
                         log((powerTrigger ? "power off (" + power : "locked (" + lock) + "): disconnect "
                                 + phone.getAddress() + " -> " + rc + " (0 = success)");
-                        if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; }
+                        if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; saveFlag(btState, true); }
                     } else if (shouldReconnect(on, weDisconnected) && phone != null) {
                         weDisconnected = false;
+                        saveFlag(btState, false);
                         log((powerTrigger ? "power on (" + power : "unlocked (" + lock) + "): reconnect " + phone.getAddress() + " -> "
                                 + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
                     }
@@ -149,6 +153,17 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
 
     static boolean shouldReconnect(boolean on, boolean weDisconnected) {
         return weDisconnected && on;
+    }
+
+    static boolean readFlag(java.nio.channels.FileChannel c) throws java.io.IOException {
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(1);
+        return c.read(b, 0) == 1 && b.get(0) == '1';
+    }
+
+    static void saveFlag(java.nio.channels.FileChannel c, boolean on) throws java.io.IOException {
+        c.truncate(0);
+        c.write(java.nio.ByteBuffer.wrap(new byte[]{(byte) (on ? '1' : '0')}), 0);
+        c.force(false);
     }
 
     static String signal(String name) throws Exception {

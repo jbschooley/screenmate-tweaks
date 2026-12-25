@@ -145,6 +145,8 @@ While running, the watcher acts on the car's lock status. The values come from S
   and 10 is the touchscreen lock, which you may use from inside, so "locked" alone would be wrong. Only 5
   and 15 have been seen in the car; the others are known from their enum names.
 - If the phone reconnects while the car stays locked, the watcher disconnects it again, at most every 30 s.
+- The watcher remembers its own disconnect in `/data/local/tmp/btstate.txt`, so a restarted daemon still
+  reconnects the phone. It never connects a phone it didn't disconnect.
 - Once the car is unlocked after the watcher's disconnect, the watcher reconnects the phone. Nothing else
   would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
   testing. Locks 10 and 15 leave the phone as it is.
@@ -325,4 +327,4 @@ With fake calls from `test/calltest`, on the screen:
   `pkill -f 'lockwatch[.]sh'; pkill -f '[a-z][.]LockWatch'`.
 - Choose Stock and Apply to remove the calibration overlay, or reboot after uninstalling.
 - `adb uninstall tech.bitzero.screenmatetweaks` removes the app. Its scripts and logs in
-  `/data/local/tmp` stay until deleted.
+  `/data/local/tmp` (`lockwatch.*`, `windows.txt`, `btstate.txt`, `bdfswitch.*`) stay until deleted.
