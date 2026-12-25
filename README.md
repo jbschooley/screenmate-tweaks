@@ -179,6 +179,10 @@ keeps the APK as a run artifact.
   `java -cp <classes>:<android.jar> tech.bitzero.screenmatetweaks.LockWatchTest`.
 - `test/tech/bitzero/screenmatetweaks/DetachTest.java` runs against a device. It checks that the app's
   detached launch survives adbd hanging up the shell (it once didn't; the fix is `trap '' HUP`).
+- `test/calltest/` is a separate fixture app (`sh test/calltest/build.sh`, never shipped) that makes fake
+  calls through Telecom: `am broadcast --user 10 -n tech.bitzero.calltest/.Control -a register|ring|hangup`.
+  After `register`, enable its account with `telecom set-phone-account-enabled
+  tech.bitzero.calltest/.FakeConnectionService fake <user serial>`.
 - `test/AdbTest.java` checks the adb client against a real device.
 - `test/BtProbe.java` is a device probe run with `app_process`. It reads Bluetooth state as uid 1000
   and can `connect` or `disconnect` the preferred audio source.
