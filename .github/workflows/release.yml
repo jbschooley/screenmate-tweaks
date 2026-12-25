@@ -29,8 +29,9 @@ jobs:
       - name: Unit tests
         run: |
           AJ=$ANDROID_HOME/platforms/android-35/android.jar
-          javac --release 17 -Xlint:-options -cp "$AJ" -d "$RUNNER_TEMP/test" stubs/android/app/IActivityController.java \
-            $(find src -name '*.java') test/tech/bitzero/screenmatetweaks/LockWatchTest.java
+          # -sourcepath compiles only what the test uses, so it needs no generated R.
+          javac --release 17 -Xlint:-options -cp "$AJ" -sourcepath src:stubs -d "$RUNNER_TEMP/test" \
+            test/tech/bitzero/screenmatetweaks/LockWatchTest.java
           java -cp "$RUNNER_TEMP/test:$AJ" tech.bitzero.screenmatetweaks.LockWatchTest
 
       - name: Build and sign

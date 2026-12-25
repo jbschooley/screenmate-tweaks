@@ -175,7 +175,7 @@ keeps the APK as a run artifact.
   and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
   are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on an
   unlocked status), which starts the window keeper redirects (launcher taps and the call screen), and its store format. Compile
-  `stubs/`, `src/` and the test together, then run it with
+  it with `javac -cp <android.jar> -sourcepath src:stubs -d <classes> <the test>`, then run it with
   `java -cp <classes>:<android.jar> tech.bitzero.screenmatetweaks.LockWatchTest`.
 - `test/tech/bitzero/screenmatetweaks/DetachTest.java` runs against a device. It checks that the app's
   detached launch survives adbd hanging up the shell (it once didn't; the fix is `trap '' HUP`).
