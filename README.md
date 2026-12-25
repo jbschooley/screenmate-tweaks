@@ -32,7 +32,7 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   The partition also holds 33 other `bdwlan.*` files for other boards (30 distinct by hash).
 - To switch, the app bind-mounts a copy of the chosen file (labelled `firmware_file`) over
   `bdwlan.bin`, then restarts the modem (`/sys/class/remoteproc/remoteproc2`, which hosts the WLAN
-  firmware) so it reloads the file. Wi-Fi and LTE drop for about 40 s.
+  firmware) so it reloads the file. Wi-Fi and LTE drop for about 10 s.
 - Afterwards it checks that the firmware reports the expected Board version: the dmesg
   `wma_rx_service_ready_event: Board version` line is byte 0x0C of the loaded file. It skips the
   restart when the wanted file is already loaded.

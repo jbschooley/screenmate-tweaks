@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
         wifi.setPadding(0, 2 * pad, 0, 0);
         root.addView(wifi);
         TextView note = new TextView(this);
-        note.setText("The saved choice is re-applied after every boot (the modem restarts, so Wi-Fi and LTE drop for about 40 s).");
+        note.setText("The saved choice is re-applied after every boot (the modem restarts, so Wi-Fi and LTE drop for about 10 s).");
         note.setTextSize(16);
         root.addView(note);
 

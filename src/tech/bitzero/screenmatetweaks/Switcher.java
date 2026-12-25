@@ -48,7 +48,7 @@ final class Switcher {
             ver() { dmesg | grep 'Board id:' | tail -1 | sed -n 's/.*Board version: \\([0-9a-f]*\\) .*/\\1/p'; }
             cur=$(ver)
             if [ "$cur" = "$want" ]; then echo "$(date +%T) OK $C already loaded (Board version $cur)"; exit 0; fi
-            echo "$(date +%T) restarting the modem: Wi-Fi and LTE drop for about 40 s"
+            echo "$(date +%T) restarting the modem: Wi-Fi and LTE drop for about 10 s"
             before=$(dmesg | grep -c 'Board id:')
             echo stop > $MSS/state; sleep 3; echo start > $MSS/state
             sleep 2; [ "$(cat $MSS/state)" = running ] || echo start > $MSS/state
