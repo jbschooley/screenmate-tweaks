@@ -1,0 +1,153 @@
+package local.screenmate.bdfswitch;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
+import java.util.Base64;
+
+/** Applies a WLAN calibration file by running a root script through the screen's own adbd (127.0.0.1:5555). */
+final class Switcher {
+    static final String[] CHOICES = {"stock", "111", "10e", "203"};
+    static final String DIR = "/data/local/tmp";
+    static final String KEY_NAME = "bdfswitch@screenmate";
+
+    // Same steps as wifi/bdf_try.sh: bind-mount the chosen board file over bdwlan.bin, then restart the
+    // modem (remoteproc2 = mss), which hosts the WLAN firmware, so it reloads it. Nothing is written to flash.
+    static final String SCRIPT = """
+            #!/system/bin/sh
+            # Installed by the Wi-Fi Calibration app. Usage: sh bdfswitch.sh <stock|111|10e|203>
+            IMG=/vendor/firmware_mnt/image
+            MSS=/sys/class/remoteproc/remoteproc2
+            PIDF=/data/local/tmp/bdfswitch.pid
+            C=$1
+            echo "$(date +%T) request: $C"
+            if [ -f $PIDF ] && kill -0 "$(cat $PIDF)" 2>/dev/null; then echo "ERROR another switch is running"; exit 1; fi
+            echo $$ > $PIDF
+            trap 'rm -f $PIDF' EXIT
+            case "$C" in stock|111|10e|203) ;; *) echo "ERROR unknown choice '$C'"; exit 1;; esac
+            grep -q remoteproc-mss $MSS/name || { echo "ERROR remoteproc2 is not the modem"; exit 1; }
+            [ "$C" = stock ] || [ -f $IMG/bdwlan.$C ] || { echo "ERROR no $IMG/bdwlan.$C"; exit 1; }
+            while grep -q " $IMG/bdwlan.bin " /proc/mounts; do
+              umount $IMG/bdwlan.bin || { echo "ERROR could not remove the old overlay"; exit 1; }
+            done
+            if [ "$C" != stock ]; then
+              mkdir -p /data/local/tmp/bdf
+              cp $IMG/bdwlan.$C /data/local/tmp/bdf/bdwlan.bin && chmod 444 /data/local/tmp/bdf/bdwlan.bin &&
+                chcon u:object_r:firmware_file:s0 /data/local/tmp/bdf/bdwlan.bin &&
+                mount --bind /data/local/tmp/bdf/bdwlan.bin $IMG/bdwlan.bin || { echo "ERROR overlay failed"; exit 1; }
+            fi
+            want=$(xxd -s 12 -l 1 -p $IMG/bdwlan.bin)
+            ver() { dmesg | grep 'Board id:' | tail -1 | sed -n 's/.*Board version: \\([0-9a-f]*\\) .*/\\1/p'; }
+            cur=$(ver)
+            if [ "$cur" = "$want" ]; then echo "$(date +%T) OK $C already loaded (Board version $cur)"; exit 0; fi
+            echo "$(date +%T) restarting the modem: Wi-Fi and LTE drop for about 40 s"
+            before=$(dmesg | grep -c 'Board id:')
+            echo stop > $MSS/state; sleep 3; echo start > $MSS/state
+            sleep 2; [ "$(cat $MSS/state)" = running ] || echo start > $MSS/state
+            n=0
+            while [ "$(dmesg | grep -c 'Board id:')" -le "$before" ] && [ $n -lt 45 ]; do sleep 2; n=$((n+1)); done
+            got=$(ver)
+            if [ "$got" = "$want" ]; then echo "$(date +%T) OK Wi-Fi firmware loaded $C (Board version $got)"
+            else echo "$(date +%T) ERROR expected Board version $want, firmware reports '${got:-nothing}'"; exit 1; fi
+            """;
+
+    // Keeps one LockWatch running and restarts it if it dies. mksh opens exec'd fds close-on-exec, so the lock
+    // fd has to be handed to flock explicitly (9>&9). The APK path is looked up each time; it changes on update.
+    // shortcut: lockwatch.log is never rotated (it only gets a line per state change); add rotation if it grows.
+    static final String WATCH_SCRIPT = """
+            #!/system/bin/sh
+            # Installed by the Wi-Fi Calibration app. Runs the car lock watcher, one instance only.
+            # Stop: pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'
+            exec >> /data/local/tmp/lockwatch.log 2>&1
+            exec 9>> /data/local/tmp/lockwatch.lock
+            flock -n 9 9>&9 || exit 0
+            while true; do
+              APK=$(pm path local.screenmate.bdfswitch | sed -n 's/^package://p' | head -1)
+              app_process -cp "$APK" / local.screenmate.bdfswitch.LockWatch
+              echo "$(date '+%m-%d %T') watcher exited ($?), restarting in 10 s"
+              sleep 10
+            done
+            """;
+
+    static String startWatch(Context c, int authWaitMs) throws Exception {
+        return shell(c, detachedCommand(WATCH_SCRIPT, DIR + "/lockwatch.sh", "", "/dev/null"), authWaitMs);
+    }
+
+    /** Loop first so it can't restart the watcher. "[.]" keeps pkill from matching (and killing) this shell. */
+    static String stopWatch(Context c, int authWaitMs) throws Exception {
+        return shell(c, "pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'; echo stopped", authWaitMs);
+    }
+
+    /** Off by default: whoever installs the app only gets the Wi-Fi part unless they turn this on. */
+    static boolean watchEnabled(Context c) {
+        return prefs(c).getBoolean("lockwatch", false);
+    }
+
+    static boolean valid(String choice) {
+        return Arrays.asList(CHOICES).contains(choice);
+    }
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("bdfswitch", Context.MODE_PRIVATE);
+    }
+
+    static String saved(Context c) {
+        String s = prefs(c).getString("choice", "stock");
+        return valid(s) ? s : "stock";
+    }
+
+    /** The app's own adb key, created on first use and kept in app-private storage. */
+    static synchronized KeyPair key(Context c) throws Exception {
+        File priv = new File(c.getFilesDir(), "adbkey"), pub = new File(c.getFilesDir(), "adbkey.x509");
+        KeyFactory kf = KeyFactory.getInstance("RSA");
+        if (priv.exists() && pub.exists()) {
+            return new KeyPair(kf.generatePublic(new X509EncodedKeySpec(Files.readAllBytes(pub.toPath()))),
+                    kf.generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(priv.toPath()))));
+        }
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
+        g.initialize(2048);
+        KeyPair kp = g.generateKeyPair();
+        Files.write(priv.toPath(), kp.getPrivate().getEncoded());
+        Files.write(pub.toPath(), kp.getPublic().getEncoded());
+        return kp;
+    }
+
+    static String shell(Context c, String command, int authWaitMs) throws Exception {
+        try (Adb adb = new Adb("127.0.0.1", 5555, key(c), KEY_NAME, authWaitMs)) {
+            return adb.shell(command);
+        }
+    }
+
+    /** Installs the script and starts it detached, so the modem restart doesn't depend on this app staying alive. */
+    static String startApply(Context c, String choice, int authWaitMs) throws Exception {
+        if (!valid(choice)) throw new IllegalArgumentException("unknown choice " + choice);
+        return shell(c, detachedCommand(SCRIPT, DIR + "/bdfswitch.sh", choice, DIR + "/bdfswitch.log"), authWaitMs);
+    }
+
+    /**
+     * Shell command that writes the script and runs it in the background. adbd hangs up the shell as soon as
+     * this command returns, which killed the child before nohup could ignore SIGHUP; ignoring HUP in the parent
+     * first makes the child immune from the moment it forks.
+     */
+    static String detachedCommand(String script, String path, String args, String log) {
+        String b64 = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_8));
+        return "echo " + b64 + " | base64 -d > " + path + " && trap '' HUP && "
+                + "(nohup sh " + path + " " + args + " < /dev/null > " + log + " 2>&1 &) && echo started";
+    }
+
+    /** Last switch log plus the Board version the WLAN firmware reported most recently. */
+    static String status(Context c, int authWaitMs) throws Exception {
+        return shell(c, "cat " + DIR + "/bdfswitch.log 2>/dev/null; echo '--'; "
+                + "dmesg | grep 'Board id:' | tail -1 | sed 's/.*event: //'; "
+                + "grep -q ' /vendor/firmware_mnt/image/bdwlan.bin ' /proc/mounts && echo 'overlay: mounted' || echo 'overlay: none (stock)'",
+                authWaitMs);
+    }
+}

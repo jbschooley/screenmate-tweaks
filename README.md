@@ -1,0 +1,183 @@
+# Wi-Fi Calibration for Screenmate One
+
+An Android app for the Screenmate One (Teslogic) car screen that does two things:
+
+1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
+   flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
+   5 GHz usable. The chosen file is re-applied after every boot.
+2. **Phone Bluetooth watcher (optional, off by default).** Screenmate connects your phone's Bluetooth
+   when the car unlocks but never disconnects it, so the phone stays connected until the car sleeps,
+   which can take hours. The watcher disconnects the phone when the car is walk-away locked.
+
+Tested on one Screenmate One in a Model Y, firmware 1.1.1 (Android 14 Automotive, build
+`AP2A.240805.005.S4`, `eng.tdrk.20261222.122853`). Nothing here comes from Screenmate or Teslogic.
+
+> **Caution:** the non-stock calibration files belong to other boards. Their transmit power limits may
+> exceed what this screen was certified for. Use them at your own risk. Stock is always one tap away,
+> and a reboot without the app also returns to stock.
+
+## How it works
+
+The Screenmate's adb shell runs as root by vendor design (a patched adbd in the `u:r:sosp:s0` SELinux
+domain). The app contains a minimal adb client (`Adb.java`) that connects to the screen's own adbd at
+`127.0.0.1:5555` with its own RSA key, and runs its root work there as detached scripts in
+`/data/local/tmp`.
+
+### Calibration switch
+
+- The firmware loads `/vendor/firmware_mnt/image/bdwlan.bin`, because this chip reports board id 0.
+  The partition also holds 33 other `bdwlan.*` files for other boards (30 distinct by hash).
+- To switch, the app bind-mounts a copy of the chosen file (labelled `firmware_file`) over
+  `bdwlan.bin`, then restarts the modem (`/sys/class/remoteproc/remoteproc2`, which hosts the WLAN
+  firmware) so it reloads the file. Wi-Fi and LTE drop for about 40 s.
+- Afterwards it checks that the firmware reports the expected Board version: the dmesg
+  `wma_rx_service_ready_event: Board version` line is byte 0x0C of the loaded file. It skips the
+  restart when the wanted file is already loaded.
+- Nothing is written to flash. The overlay disappears on reboot, which is why the app re-applies it at
+  boot. Choices are limited to `stock`, `111`, `10e` and `203`. Log: `/data/local/tmp/bdfswitch.log`.
+
+### Phone Bluetooth watcher
+
+- The screen reads the car's CAN bus itself. Teslogic's Vehicle HAL decodes Tesla signals, and any
+  one of them can be read from a root shell with
+  `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
+- The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
+  It polls `VCSEC_vehicleLockStatus2`, `DI_gear` and `VCFRONT_vehiclePowerState` every 2 s.
+- Disconnecting a single Bluetooth device needs the system uid: Android's Bluetooth service rejects
+  root (user 0) in its user check. The daemon therefore drops from root to uid 1000, sets up the
+  Bluetooth framework by hand, and calls `BluetoothDevice.disconnect()` on Screenmate's preferred audio
+  source, which is the phone. The Tesla's Bluetooth link is left alone.
+- `/data/local/tmp/lockwatch.sh` keeps a single instance (`flock`) and restarts the daemon if it exits.
+
+## Bluetooth watcher modes
+
+The switch on the app's screen ("Disconnect my phone's Bluetooth when the car walk-away locks"):
+
+| Switch | Behaviour |
+|---|---|
+| Off (default) | No watcher. Turning it off stops a running watcher immediately. |
+| On | Starts the watcher now, and again at every boot. |
+
+While running, the watcher acts on the car's lock status. The values come from Screenmate's own
+`VcsecVehicleLockStatus` enum:
+
+| Value | Name | Watcher action |
+|---|---|---|
+| 1 | ACTIVE_NFC_UNLOCKED | log only |
+| 2 | ACTIVE_NFC_LOCKED | log only |
+| 3 | PASSIVE_SELECTIVE_UNLOCKED | log only |
+| 4 | PASSIVE_BLE_UNLOCKED | log only (seen: phone key near the car) |
+| **5** | **PASSIVE_BLE_LOCKED** | **disconnect the phone** (seen: walk-away lock, in Park) |
+| 6 | ACTIVE_SELECTIVE_UNLOCKED | log only |
+| 7 | ACTIVE_BLE_UNLOCKED | log only |
+| 8 | ACTIVE_BLE_LOCKED | log only |
+| 9 | ACTIVE_UI_UNLOCKED | log only |
+| 10 | ACTIVE_UI_LOCKED | log only |
+| 11 | ACTIVE_REMOTE_UNLOCKED | log only |
+| 12 | ACTIVE_REMOTE_LOCKED | log only |
+| 13 | CRASH_UNLOCKED | log only |
+| 14 | PASSIVE_INTERNAL_UNLOCKED | log only |
+| 15 | PASSIVE_INTERNAL_LOCKED | log only (seen: **driving**, gear D) |
+
+- Only status 5 disconnects, for now. Status 15 is the automatic lock while driving, so "locked" alone
+  would be wrong. The other values are only known from their enum names. They're logged so their real
+  meaning can be confirmed before acting on them.
+- If the phone reconnects while the car stays at 5, the watcher disconnects it again, at most every 30 s.
+- On unlock Screenmate reconnects the phone itself. The watcher does nothing then.
+- Every change in lock status, gear, power state or phone connection is logged, one line each, to
+  `/data/local/tmp/lockwatch.log`. Each line is synced, because the car can cut power without warning.
+  An error is logged once per distinct error, not every poll.
+
+## Requirements and install
+
+- A Screenmate One whose adbd listens on TCP port 5555. On the tested screen it did
+  (`persist.adb.tcp.port=5555`). Whether that is the factory default is unverified.
+- Install: `adb install bdfswitch.apk`. To update, use `adb install -r` with an APK signed with the
+  same key.
+- First use: open the app. The screen shows "Allow USB debugging?" for key `bdfswitch@screenmate`;
+  choose **Always allow**. It can be revoked later in Developer options → Revoke USB debugging
+  authorisations.
+- Open the app once after installing. Android doesn't deliver the boot broadcast to an app that has
+  never been opened, or one that has been force-stopped.
+
+## Build
+
+No Gradle and no libraries: `build.sh` uses javac, d8, aapt2, zipalign and apksigner from Android SDK
+build-tools 35.0.0 and `platforms;android-35`. It needs JDK 17 or newer.
+
+```sh
+ANDROID_HOME=/path/to/sdk sh build.sh   # default SDK path: /opt/homebrew/share/android-commandlinetools
+```
+
+The first build creates `debug.keystore`. Keep it: updates must be signed with the same key. It is
+not in this repository.
+
+## Tests
+
+- `test/local/screenmate/bdfswitch/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
+  and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
+  are rate-limited. Run it with
+  `java -cp <classes>:<android.jar> local.screenmate.bdfswitch.LockWatchTest`.
+- `test/local/screenmate/bdfswitch/DetachTest.java` runs against a device. It checks that the app's
+  detached launch survives adbd hanging up the shell (it once didn't; the fix is `trap '' HUP`).
+- `test/AdbTest.java` checks the adb client against a real device.
+- `test/BtProbe.java` is a device probe run with `app_process`. It reads Bluetooth state as uid 1000
+  and can `connect` or `disconnect` the preferred audio source.
+
+## Test results
+
+All results are from one screen, parked in a garage, with the access point indoors.
+
+### Wi-Fi calibration files
+
+Each run lasted 5 min with Android choosing the band, then 5 min locked to 2.4 GHz
+(`wpa_cli driver SETBAND 2`). Pings went to the router over wlan0, and samples were taken every
+2–3 s. "Retries per frame" comes from Android's link-layer stats.
+
+| File | Phase | Connected | Ping OK | Ping median | Band used: RSSI min/med/max (rate) | Retries per good frame |
+|---|---|---|---|---|---|---|
+| stock | auto | 94% | 77% | 92 ms | 2.4 GHz: −86/−80/−73 (26 Mbps) | 9.75 |
+| stock | 2.4 lock | 29% | 28% | 87 ms | 2.4 GHz: −82/−78/−76 (19 Mbps) | 9.90 |
+| 111 | auto | 99% | 98% | 38 ms | 5 GHz: −80/−78/−73 (117 Mbps) | 1.56 |
+| 111 | 2.4 lock | 0% | 0% | – | never connected | – |
+| 10e | auto | 94% | 94% | 27 ms | 5 GHz: −78/−77/−77 (117 Mbps) | 1.97 |
+| 10e | 2.4 lock | 0% | 0% | – | never connected | – |
+| 203 | auto | 99% | 99% | 22 ms | 5 GHz: −76/−75/−74 (175 Mbps) | 0.85 |
+| 203 | 2.4 lock | 31% | 28% | 37 ms | 2.4 GHz: −92/−80/−76 (19 Mbps) | 3.18 |
+
+A fifth file, `b15`, never connected in a shorter run.
+
+- **203 did best**: 5 GHz became reliable, and 2.4 GHz still connects about as often as with stock,
+  with fewer retries.
+- With 111 and 10e, 5 GHz works but 2.4 GHz doesn't connect at all, so they would be worse wherever
+  only 2.4 GHz reaches.
+- Much of the gain is that 5 GHz becomes usable, not a like-for-like improvement on one band.
+- RSSI offsets differ between files, so the ping and retry figures are the fair comparison.
+- Each file had a single run, and runs were up to 1.5 h apart.
+- After switching, the app's own Apply loaded 203, and 40 s later the screen was on 5 GHz at
+  175 Mbps with 3/3 pings.
+
+### Bluetooth watcher (2026-12-24)
+
+- Root → uid 1000 → `BluetoothDevice.disconnect()` returned 0 (success). The phone was disconnected
+  3 s later and stayed disconnected for the 90 s observed.
+- With the car walk-away locked (status 5, gear P), the phone was reconnected by hand. The watcher
+  disconnected it within 2 s. The phone reconnected once 11 s later (probably the rest of the manual
+  connect request), and the watcher dropped it again 30 s after the first attempt. It then stayed
+  disconnected.
+- A second start of the watcher didn't create a second instance. The stop command ended both
+  processes, and nothing restarted.
+- After a reboot with the switch on, the watcher started by itself as uid 1000, and the calibration
+  file was re-applied. The first logged state was `lock=4 gear=1 power=2 phone=connected`: phone key
+  near the car, phone connected, watcher idle as intended.
+- Seen while driving: `lock=15 gear=4` (D). The watcher ignores this.
+- **Not yet verified:** that unlocking reconnects the phone after the watcher has disconnected it, and
+  what statuses 2, 8, 10 and 12 look like in practice.
+
+## Stop or remove
+
+- Turn the switch off, or from adb run
+  `pkill -f 'lockwatch[.]sh'; pkill -f 'bdfswitch[.]LockWatch'`.
+- Choose Stock and Apply to remove the calibration overlay, or reboot after uninstalling.
+- `adb uninstall local.screenmate.bdfswitch` removes the app. Its scripts and logs in
+  `/data/local/tmp` stay until deleted.

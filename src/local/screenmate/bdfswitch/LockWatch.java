@@ -1,0 +1,93 @@
+package local.screenmate.bdfswitch;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.os.Looper;
+import android.system.Os;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+
+/**
+ * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
+ * Logs every change in the car's lock status, gear, power state and the phone's connection, and disconnects
+ * the phone (Screenmate's preferred audio source) while the car is walk-away locked.
+ */
+public final class LockWatch { // public: app_process invokes main() by reflection
+    static final String VHAL = "android.hardware.automotive.vehicle.IVehicle/default";
+    // VCSEC_vehicleLockStatus itself is not found by get_signal; the ...2 copy read the same values (5, 15).
+    static final String LOCK = "VCSEC_vehicleLockStatus2", GEAR = "DI_gear", POWER = "VCFRONT_vehiclePowerState";
+    static final String WALK_AWAY_LOCKED = "5"; // PASSIVE_BLE_LOCKED; 15 (PASSIVE_INTERNAL_LOCKED) is driving
+    static final long POLL_MS = 2000, RETRY_MS = 30000;
+
+    public static void main(String[] args) throws Exception {
+        Looper.prepareMainLooper(); // BluetoothAdapter's Handler needs one
+        // Bluetooth only accepts disconnect() from the active user with BLUETOOTH_PRIVILEGED or the system uid;
+        // root (user 0) fails its user check. The log fd was opened by the root shell, so it stays writable.
+        Os.setgid(1000);
+        Os.setuid(1000);
+        // app_process skips the framework's per-process init, so register the Bluetooth service manager by hand.
+        Class<?> bsm = Class.forName("android.os.BluetoothServiceManager");
+        Class.forName("android.bluetooth.BluetoothFrameworkInitializer")
+                .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
+        BluetoothAdapter bt = BluetoothAdapter.getDefaultAdapter();
+        log("started, uid " + Os.getuid());
+
+        String last = null, lastError = null;
+        long lastDisconnect = 0;
+        while (true) {
+            try {
+                String lock = signal(LOCK);
+                BluetoothDevice phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(bt);
+                boolean connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
+                String state = "lock=" + lock + " gear=" + signal(GEAR) + " power=" + signal(POWER)
+                        + " phone=" + (phone == null ? "none" : connected ? "connected" : "disconnected");
+                if (!state.equals(last)) log(state);
+                last = state;
+                lastError = null;
+                long now = System.currentTimeMillis();
+                if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
+                    lastDisconnect = now;
+                    log("walk-away locked: disconnect " + phone.getAddress() + " -> "
+                            + BluetoothDevice.class.getMethod("disconnect").invoke(phone) + " (0 = success)");
+                }
+            } catch (Exception e) {
+                // Once per distinct error, not every poll; clearing last logs the state again on recovery.
+                String err = "ERROR " + e;
+                if (!err.equals(lastError)) log(err);
+                lastError = err;
+                last = null;
+            }
+            Thread.sleep(POLL_MS);
+        }
+    }
+
+    /** Only on walk-away lock, and at most every RETRY_MS so a phone that reconnects is dropped again. */
+    static boolean shouldDisconnect(String lock, boolean phoneConnected, long sinceLastMs) {
+        return WALK_AWAY_LOCKED.equals(lock) && phoneConnected && sinceLastMs >= RETRY_MS;
+    }
+
+    static String signal(String name) throws Exception {
+        Process p = new ProcessBuilder("dumpsys", VHAL, "get_signal", name).redirectErrorStream(true).start();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (InputStream in = p.getInputStream()) { in.transferTo(out); }
+        p.waitFor();
+        return value(out.toString(), name);
+    }
+
+    /** Parses get_signal output ("MSG id | bytes | age" then "  NAME: value"); "?" if the car hasn't sent it. */
+    static String value(String output, String name) {
+        for (String line : output.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith(name + ": ")) return t.substring(name.length() + 2).trim();
+        }
+        return "?";
+    }
+
+    static void log(String msg) {
+        System.out.println(new SimpleDateFormat("MM-dd HH:mm:ss").format(new Date()) + " " + msg);
+        // The car cuts power without warning (see NOTES.md: unflushed f2fs data); lines are rare, so sync each.
+        try { Os.fsync(java.io.FileDescriptor.out); } catch (Exception ignored) { }
+    }
+}
