@@ -2,12 +2,11 @@ package tech.bitzero.screenmatetweaks;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
@@ -20,49 +19,51 @@ public class MainActivity extends Activity {
     };
     private static final int AUTH_WAIT_MS = 120_000; // first use: time to tap "Allow" on the prompt
 
-    private RadioGroup group;
+    private Spinner file;
     private Button apply;
-    private TextView log;
+    private TextView fixStatus, log;
+    private int pad;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        pad = (int) (16 * getResources().getDisplayMetrics().density);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
 
-        TextView title = new TextView(this);
-        title.setText("Wi-Fi calibration file\nThe saved choice is re-applied after every boot (the modem restarts, so Wi-Fi and LTE drop for about 40 s).");
-        title.setTextSize(18);
-        root.addView(title);
+        root.addView(heading("Screenmate fixes"));
+        root.addView(feature("lockwatch", "Phone Bluetooth",
+                "Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
+                + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps. "
+                + "Car states are logged to " + Switcher.DIR + "/lockwatch.log."));
+        root.addView(feature("windows", "Freeform windows",
+                "Reopen apps I left in freeform in freeform, where they were\n"
+                + "Android on this screen saves window positions but never applies them. Apps opened from the "
+                + "launcher, and the call screen, are reopened with their last freeform position; fullscreen apps "
+                + "are left alone."));
+        fixStatus = new TextView(this);
+        fixStatus.setTextIsSelectable(true);
+        root.addView(fixStatus);
 
-        group = new RadioGroup(this);
-        String saved = Switcher.saved(this);
-        for (int i = 0; i < Switcher.CHOICES.length; i++) {
-            RadioButton r = new RadioButton(this);
-            r.setId(View.generateViewId());
-            r.setText(LABELS[i]);
-            r.setTextSize(16);
-            r.setTag(Switcher.CHOICES[i]);
-            group.addView(r);
-            if (Switcher.CHOICES[i].equals(saved)) r.setChecked(true);
-        }
-        root.addView(group);
+        TextView wifi = heading("Wi-Fi calibration file");
+        wifi.setPadding(0, 2 * pad, 0, 0);
+        root.addView(wifi);
+        TextView note = new TextView(this);
+        note.setText("The saved choice is re-applied after every boot (the modem restarts, so Wi-Fi and LTE drop for about 40 s).");
+        note.setTextSize(16);
+        root.addView(note);
+
+        file = new Spinner(this);
+        ArrayAdapter<String> files = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, LABELS);
+        files.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        file.setAdapter(files);
+        file.setSelection(java.util.Arrays.asList(Switcher.CHOICES).indexOf(Switcher.saved(this)));
+        root.addView(file);
 
         apply = new Button(this);
         apply.setText("Apply");
         apply.setOnClickListener(v -> applySelected());
         root.addView(apply);
-
-        root.addView(feature("lockwatch", pad, "Phone Bluetooth",
-                "Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
-                + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps. "
-                + "Car states are logged to " + Switcher.DIR + "/lockwatch.log."));
-        root.addView(feature("windows", pad, "Freeform windows",
-                "Reopen apps I left in freeform in freeform, where they were\n"
-                + "Android on this screen saves window positions but never applies them. Apps opened from the "
-                + "launcher, and the call screen, are reopened with their last freeform position; fullscreen apps "
-                + "are left alone."));
 
         log = new TextView(this);
         log.setTextIsSelectable(true);
@@ -74,8 +75,16 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
+    private TextView heading(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(22);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        return t;
+    }
+
     /** A switch for one daemon feature (pref key); changing it restarts the daemon with the new set. */
-    private android.widget.Switch feature(String key, int pad, String name, String text) {
+    private android.widget.Switch feature(String key, String name, String text) {
         android.widget.Switch sw = new android.widget.Switch(this);
         sw.setText(text);
         sw.setTextSize(16);
@@ -83,32 +92,30 @@ public class MainActivity extends Activity {
         sw.setChecked(Switcher.prefs(this).getBoolean(key, false));
         sw.setOnCheckedChangeListener((v, on) -> {
             Switcher.prefs(this).edit().putBoolean(key, on).apply();
-            show((on ? "Turning on " : "Turning off ") + name + " …");
-            background(() -> show(name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
+            show(fixStatus, (on ? "Turning on " : "Turning off ") + name + " …");
+            background(fixStatus, () -> show(fixStatus, name + ": " + Switcher.startWatch(this, AUTH_WAIT_MS).trim()));
         });
         return sw;
     }
 
     @Override protected void onResume() {
         super.onResume();
-        background(() -> show(Switcher.status(this, AUTH_WAIT_MS)));
+        background(log, () -> show(log, Switcher.status(this, AUTH_WAIT_MS)));
     }
 
     private void applySelected() {
-        RadioButton r = findViewById(group.getCheckedRadioButtonId());
-        if (r == null) return;
-        String choice = (String) r.getTag();
+        String choice = Switcher.CHOICES[file.getSelectedItemPosition()];
         Switcher.prefs(this).edit().putString("choice", choice).apply();
         apply.setEnabled(false);
-        show("Applying " + choice + " …");
-        background(() -> {
-            show(Switcher.startApply(this, choice, AUTH_WAIT_MS));
+        show(log, "Applying " + choice + " …");
+        background(log, () -> {
+            show(log, Switcher.startApply(this, choice, AUTH_WAIT_MS));
             // The script runs detached; follow its log until it reports OK or ERROR (about 1 minute).
             for (int i = 0; i < 40; i++) {
                 Thread.sleep(3000);
                 String s;
                 try { s = Switcher.status(this, 0); } catch (Exception e) { continue; } // adbd blips during modem restart
-                show(s);
+                show(log, s);
                 if (s.contains(" OK ") || s.contains("ERROR")) break;
             }
         });
@@ -116,14 +123,15 @@ public class MainActivity extends Activity {
 
     private interface Work { void run() throws Exception; }
 
-    private void background(Work w) {
+    /** Runs w off the UI thread; an error is shown in where. */
+    private void background(TextView where, Work w) {
         new Thread(() -> {
-            try { w.run(); } catch (Exception e) { show("Error: " + e); }
+            try { w.run(); } catch (Exception e) { show(where, "Error: " + e); }
             runOnUiThread(() -> apply.setEnabled(true));
         }).start();
     }
 
-    private void show(String s) {
-        runOnUiThread(() -> log.setText(s));
+    private void show(TextView where, String s) {
+        runOnUiThread(() -> where.setText(s));
     }
 }

@@ -87,6 +87,9 @@ The app has two switches, both off by default:
 
 Changing either switch restarts the daemon with the features that are on, or stops it when both are off.
 
+Below the switches, the Wi-Fi calibration file is picked from a dropdown and applied with **Apply**. The
+log under it shows the last switch and the Board version the firmware reports.
+
 While running, the watcher acts on the car's lock status. The values come from Screenmate's own
 `VcsecVehicleLockStatus` enum:
 
