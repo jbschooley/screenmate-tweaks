@@ -109,6 +109,30 @@ final class Switcher {
                 : detachedCommand(WATCH_SCRIPT, DIR + "/lockwatch.sh", f, "/dev/null")), authWaitMs);
     }
 
+    static String country(Context c) {
+        return prefs(c).getString("country", "");
+    }
+
+    /** Two letters, "00" (world mode), or empty to stop forcing one. Checked because it goes into a root shell. */
+    static boolean validCountry(String cc) {
+        return cc.matches("[A-Z]{2}|00|");
+    }
+
+    /**
+     * Forces the Wi-Fi country code (or stops forcing it), then restarts Wi-Fi so the hotspot's 5 GHz channels
+     * follow. Scanning-always-on would keep the radio up through the restart, so it's off for that and restored.
+     * The override lives in memory only, which is why the boot receiver applies it again.
+     */
+    static String setCountry(Context c, String cc, int authWaitMs) throws Exception {
+        if (!validCountry(cc)) throw new IllegalArgumentException("bad country code " + cc);
+        return shell(c, "cmd wifi force-country-code " + (cc.isEmpty() ? "disabled" : "enabled " + cc) + "; "
+                + "if cmd wifi status | grep -q 'Wifi is enabled'; then "
+                + "S=$(settings get global wifi_scan_always_enabled); cmd wifi set-scan-always-available disabled; "
+                + "cmd wifi set-wifi-enabled disabled; sleep 2; cmd wifi set-wifi-enabled enabled; "
+                + "[ \"$S\" = 1 ] && cmd wifi set-scan-always-available enabled; fi; "
+                + "echo \"Wi-Fi country: $(cmd wifi get-country-code | sed 's/.*= //')\"", authWaitMs);
+    }
+
     static boolean valid(String choice) {
         return Arrays.asList(CHOICES).contains(choice);
     }

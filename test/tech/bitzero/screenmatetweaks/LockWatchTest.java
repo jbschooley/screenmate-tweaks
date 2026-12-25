@@ -43,6 +43,10 @@ public class LockWatchTest {
                 "store parses valid lines and skips bad ones");
         check(WindowKeeper.parse(WindowKeeper.format(m)).keySet().equals(m.keySet()), "store round-trips");
         check(WindowKeeper.parse("").isEmpty(), "empty store");
+        // The country code goes into a root shell, so only these shapes may pass.
+        check(Switcher.validCountry("US") && Switcher.validCountry("00") && Switcher.validCountry(""), "valid codes");
+        check(!Switcher.validCountry("us") && !Switcher.validCountry("U") && !Switcher.validCountry("USA")
+                && !Switcher.validCountry("U;") && !Switcher.validCountry("US\n"), "rejects anything else");
         System.out.println("LockWatchTest OK");
     }
 

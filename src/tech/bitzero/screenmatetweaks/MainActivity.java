@@ -80,6 +80,37 @@ public class MainActivity extends Activity {
         log.setTypeface(android.graphics.Typeface.MONOSPACE);
         root.addView(log);
 
+        TextView country = heading("Wi-Fi country");
+        country.setPadding(0, 2 * pad, 0, 0);
+        root.addView(country);
+        TextView countryNote = new TextView(this);
+        countryNote.setText("Force the Wi-Fi country code, for countries where Screenmate's hotspot gets no 5 GHz "
+                + "channels. Two letters (US, DE, …), 00 for world mode, or empty to let Screenmate choose. Re-applied "
+                + "after every boot; Wi-Fi restarts, so it drops for a few seconds. Another country's code may not "
+                + "follow your local radio rules.");
+        countryNote.setTextSize(16);
+        root.addView(countryNote);
+        android.widget.EditText code = new android.widget.EditText(this);
+        code.setSingleLine();
+        code.setHint("Screenmate's choice");
+        code.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.AllCaps(), new android.text.InputFilter.LengthFilter(2)});
+        code.setText(Switcher.country(this));
+        root.addView(code);
+        Button setCountry = new Button(this);
+        setCountry.setText("Set");
+        root.addView(setCountry);
+        TextView countryStatus = new TextView(this);
+        countryStatus.setTextIsSelectable(true);
+        root.addView(countryStatus);
+        setCountry.setOnClickListener(v -> {
+            String cc = code.getText().toString().trim();
+            if (!Switcher.validCountry(cc)) { countryStatus.setText("Use two letters, 00, or leave it empty."); return; }
+            Switcher.prefs(this).edit().putString("country", cc).apply();
+            show(countryStatus, "Setting the Wi-Fi country …");
+            background(countryStatus, () -> show(countryStatus, Switcher.setCountry(this, cc, AUTH_WAIT_MS).trim()));
+        });
+
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);

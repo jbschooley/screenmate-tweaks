@@ -4,6 +4,8 @@
 
 - Updating the app now restarts the Bluetooth watcher and window keeper on the new version. Before, the
   old version kept running until a reboot or until a switch was changed.
+- New Wi-Fi country setting: force the Wi-Fi country code (for example US) where Screenmate's hotspot gets
+  no 5 GHz channels. It's set again at every boot.
 
 ## 1.2.2 (2026-12-25)
 

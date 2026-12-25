@@ -1,6 +1,6 @@
 # Screenmate Tweaks
 
-Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen. It does four things:
+Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen. It does five things:
 
 1. **Wi-Fi calibration switch.** Swaps the WLAN board data file (BDF) the Wi-Fi firmware loads, without
    flashing anything. In testing, the stock file gave weak, unstable Wi-Fi; another board's file made
@@ -13,6 +13,8 @@ Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen
    freeform, where they were. Apps you left fullscreen open fullscreen.
 4. **Call overlay (optional, off by default).** Calls show in a small draggable pill (caller, answer,
    end, mute, keypad) instead of the dialer's call screen, which stays one tap away.
+5. **Wi-Fi country (optional, off by default).** Forces the Wi-Fi country code, for countries where
+   Screenmate's hotspot gets no 5 GHz channels. Re-applied after every boot.
 
 Tested on one Screenmate One in a Model Y, firmware 1.1.1 (Android 14 Automotive, build
 `AP2A.240805.005.S4`, `eng.tdrk.20261222.122853`). Nothing here comes from Screenmate or Teslogic.
@@ -115,6 +117,12 @@ Changing either switch restarts the daemon with the features that are on, or sto
 
 Below the switches, the Wi-Fi calibration file is picked from a dropdown and applied with **Apply**. The
 log under it shows the last switch and the Board version the firmware reports.
+
+Under that, **Wi-Fi country** takes a two-letter code (or `00` for world mode) and **Set** runs
+`cmd wifi force-country-code enabled <code>`, then turns Wi-Fi off and on so the hotspot's channels follow
+(scanning-always-on is switched off for that and restored after). An empty field and **Set** stops forcing
+it. Android keeps the forced code in memory only, so the app sets it again at boot. Using another
+country's code may not follow your local radio rules.
 
 The watcher acts on the car's power state (`VCFRONT_vehiclePowerState`):
 
