@@ -47,8 +47,11 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   one of them can be read from a root shell with
   `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
-  It polls `VCSEC_vehicleLockStatus2` every 2 s, and `DI_gear` and `VCFRONT_vehiclePowerState` only
-  while the car state log is on. It asks
+  It gets the lock status pushed from `car_service` (Teslogic's vendor property `0x214004bc`, the one
+  Screenmate's own lock button subscribes to), and falls back to polling `VCSEC_vehicleLockStatus2` every
+  2 s if that fails. Gear (`DI_gear`) and power state (`VCFRONT_vehiclePowerState`) are polled every 2 s,
+  and only while the car state log is on. Idle, the daemon used 0.09 s of CPU per 30 s, against 1.18 s
+  when it started three `dumpsys` processes every 2 s. It asks
   Bluetooth for the phone's state only when the lock status changes, and every 30 s while locked
   from outside, because the framework logs every such query.
 - Disconnecting a single Bluetooth device needs the system uid: Android's Bluetooth service rejects
@@ -296,6 +299,15 @@ With fake calls from `test/calltest`, on the screen:
   (by eye, not measured).
 - In the car (2026-12-25): real calls from the phone over Bluetooth and calls placed from the screen
   both worked through the pill.
+
+### Lock status from car_service (2026-12-25)
+
+- The daemon subscribed to `0x214004bc` as uid 1000; `car_service` listed it as a second subscriber next
+  to Screenmate's own, and the value it read (14) matched `get_signal`.
+- A touchscreen lock (10) reached the daemon as an event: it checked the phone's state at the change,
+  with no polling running, and left the phone connected.
+- A walk-away lock (5) disconnected the phone in the same second the event arrived.
+- **Not yet verified:** locks 2, 8 and 12 in the car, and the fallback to polling.
 
 ## Stop or remove
 

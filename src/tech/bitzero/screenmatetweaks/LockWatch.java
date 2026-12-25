@@ -50,6 +50,13 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
             adapter = BluetoothAdapter.getDefaultAdapter();
         }
+        LockEvents events = null;
+        if (bt) try {
+            events = LockEvents.subscribe();
+            log("lock status: car_service events, now " + events.lock());
+        } catch (Throwable t) {
+            log("lock status: polling get_signal, car_service subscription failed: " + t);
+        }
         WindowKeeper keeper = windows || callui ? new WindowKeeper(store, windows, callui) : null;
 
         String last = null, lastError = null, lastLock = null;
@@ -60,7 +67,12 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
             try {
                 if (bt) {
                     long now = System.currentTimeMillis();
-                    String lock = signal(LOCK);
+                    if (events != null && events.dead()) {
+                        // shortcut: polls until the daemon restarts (next boot), resubscribe if car_service ever restarts in practice.
+                        log("lock status: car_service died, polling get_signal");
+                        events = null;
+                    }
+                    String lock = events != null ? events.lock() : signal(LOCK);
                     // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
                     // when the lock changes, and every RETRY_MS while locked from outside.
                     if (!lock.equals(lastLock) || (DISCONNECT_LOCKS.contains(lock) && now - lastBtCheck >= RETRY_MS)) {
@@ -95,7 +107,8 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                 lastError = err;
                 last = null;
             }
-            Thread.sleep(POLL_MS);
+            if (events != null) events.await(lastLock, POLL_MS); // wakes early on a lock change
+            else Thread.sleep(POLL_MS);
         }
     }
 
