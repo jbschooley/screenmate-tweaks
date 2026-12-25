@@ -50,27 +50,32 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     .getMethod("setBluetoothServiceManager", bsm).invoke(null, bsm.getConstructor().newInstance());
             adapter = BluetoothAdapter.getDefaultAdapter();
         }
-        LockEvents events = null;
-        if (bt) try {
-            events = LockEvents.subscribe();
-            log("lock status: car_service events, now " + events.lock());
-        } catch (Throwable t) {
-            log("lock status: polling get_signal, car_service subscription failed: " + t);
-        }
         WindowKeeper keeper = windows || callui ? new WindowKeeper(store, windows, callui) : null;
 
-        String last = null, lastError = null, lastLock = null;
-        long lastDisconnect = 0, lastBtCheck = 0;
+        LockEvents events = null;
+        String last = null, lastError = null, lastLock = null, subscribeError = null;
+        long lastDisconnect = 0, lastBtCheck = 0, lastSubscribe = 0;
         boolean weDisconnected = false, connected = false;
         BluetoothDevice phone = null;
         while (true) {
             try {
                 if (bt) {
                     long now = System.currentTimeMillis();
-                    if (events != null && events.dead()) {
-                        // shortcut: polls until the daemon restarts (next boot), resubscribe if car_service ever restarts in practice.
-                        log("lock status: car_service died, polling get_signal");
+                    if (events != null && events.dead()) { // seen when the Vehicle HAL crashed and car_service restarted
+                        log("lock status: car_service died, polling get_signal until it is back");
                         events = null;
+                    }
+                    if (events == null && now - lastSubscribe >= RETRY_MS) {
+                        lastSubscribe = now;
+                        try {
+                            events = LockEvents.subscribe();
+                            log("lock status: car_service events, now " + events.lock());
+                            subscribeError = null;
+                        } catch (Throwable t) { // logged once per distinct error; polling meanwhile
+                            String err = "lock status: polling get_signal, car_service subscription failed: " + t;
+                            if (!err.equals(subscribeError)) log(err);
+                            subscribeError = err;
+                        }
                     }
                     String lock = events != null ? events.lock() : signal(LOCK);
                     // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask

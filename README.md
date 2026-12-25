@@ -49,7 +49,8 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
   It gets the lock status pushed from `car_service` (Teslogic's vendor property `0x214004bc`, the one
   Screenmate's own lock button subscribes to), and falls back to polling `VCSEC_vehicleLockStatus2` every
-  2 s if that fails. Gear (`DI_gear`) and power state (`VCFRONT_vehiclePowerState`) are polled every 2 s,
+  2 s while that fails, retrying the subscription every 30 s (car_service restarts when the Vehicle HAL
+  crashes). Gear (`DI_gear`) and power state (`VCFRONT_vehiclePowerState`) are polled every 2 s,
   and only while the car state log is on. Idle, the daemon used 0.09 s of CPU per 30 s, against 1.18 s
   when it started three `dumpsys` processes every 2 s. It asks
   Bluetooth for the phone's state only when the lock status changes, and every 30 s while locked
