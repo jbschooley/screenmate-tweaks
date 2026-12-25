@@ -7,7 +7,7 @@ Screenmate Tweaks is an Android app for the Screenmate One (Teslogic) car screen
    5 GHz usable. The chosen file is re-applied after every boot.
 2. **Phone Bluetooth watcher (optional, off by default).** The screen connects your phone's Bluetooth
    at boot but never disconnects it, so the phone stays connected until the car sleeps, which can take
-   hours. The watcher disconnects the phone when the car is walk-away locked, and reconnects it on unlock.
+   hours. The watcher disconnects the phone when the car is locked from outside, and reconnects it on unlock.
 3. **Freeform window keeper (optional, off by default).** Android on this screen saves each app's
    freeform window position but never applies it. The keeper reopens apps you left in freeform in
    freeform, where they were. Apps you left fullscreen open fullscreen.
@@ -48,8 +48,8 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
   `dumpsys android.hardware.automotive.vehicle.IVehicle/default get_signal <NAME>`.
 - The watcher (`LockWatch.java`) is a small daemon started with `app_process` from the app's own APK.
   It polls `VCSEC_vehicleLockStatus2`, `DI_gear` and `VCFRONT_vehiclePowerState` every 2 s. It asks
-  Bluetooth for the phone's state only when the lock status changes, and every 30 s while walk-away
-  locked, because the framework logs every such query.
+  Bluetooth for the phone's state only when the lock status changes, and every 30 s while locked
+  from outside, because the framework logs every such query.
 - Disconnecting a single Bluetooth device needs the system uid: Android's Bluetooth service rejects
   root (user 0) in its user check. The daemon therefore drops from root to uid 1000, sets up the
   Bluetooth framework by hand, and calls `BluetoothDevice.disconnect()` on Screenmate's preferred audio
@@ -102,7 +102,7 @@ The app has four switches, all off by default:
 
 | Switch | Off | On |
 |---|---|---|
-| Phone Bluetooth ("Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock") | No Bluetooth watching. | Watches the lock status, now and at every boot. |
+| Phone Bluetooth ("Disconnect my phone's Bluetooth when the car is locked from outside, and reconnect it on unlock") | No Bluetooth watching. | Watches the lock status, now and at every boot. |
 | Car state log ("Log car states"; greyed out while Phone Bluetooth is off) | Only disconnects, reconnects and errors are logged. | Also logs every change in lock status, gear, power state and phone connection. |
 | Freeform windows ("Reopen apps I left in freeform in freeform, where they were") | No window keeper. | Remembers freeform windows, now and at every boot. |
 | Call overlay ("Show calls in a small overlay instead of the full call screen") | Stock call screen. | Calls show in the pill; the stock call screen opens only from its expand button. |
@@ -118,30 +118,30 @@ While running, the watcher acts on the car's lock status. The values come from S
 | Value | Name | Watcher action |
 |---|---|---|
 | 1 | ACTIVE_NFC_UNLOCKED | reconnect* |
-| 2 | ACTIVE_NFC_LOCKED | log only |
+| **2** | **ACTIVE_NFC_LOCKED** | **disconnect the phone** (key card) |
 | 3 | PASSIVE_SELECTIVE_UNLOCKED | reconnect* |
 | 4 | PASSIVE_BLE_UNLOCKED | reconnect* (seen: phone key near the car) |
 | **5** | **PASSIVE_BLE_LOCKED** | **disconnect the phone** (seen: walk-away lock, in Park) |
 | 6 | ACTIVE_SELECTIVE_UNLOCKED | reconnect* |
 | 7 | ACTIVE_BLE_UNLOCKED | reconnect* |
-| 8 | ACTIVE_BLE_LOCKED | log only |
+| **8** | **ACTIVE_BLE_LOCKED** | **disconnect the phone** (lock in the Tesla app, over Bluetooth) |
 | 9 | ACTIVE_UI_UNLOCKED | reconnect* |
-| 10 | ACTIVE_UI_LOCKED | log only |
+| 10 | ACTIVE_UI_LOCKED | log only (touchscreen: you may be inside) |
 | 11 | ACTIVE_REMOTE_UNLOCKED | reconnect* |
-| 12 | ACTIVE_REMOTE_LOCKED | log only |
+| **12** | **ACTIVE_REMOTE_LOCKED** | **disconnect the phone** (Tesla app over the internet) |
 | 13 | CRASH_UNLOCKED | reconnect* |
 | 14 | PASSIVE_INTERNAL_UNLOCKED | reconnect* (seen: parked) |
 | 15 | PASSIVE_INTERNAL_LOCKED | log only (seen: **driving**, gear D) |
 
 \* Only if the watcher itself disconnected the phone. The unlocked set is Screenmate's own.
 
-- Only status 5 disconnects, for now. Status 15 is the automatic lock while driving, so "locked" alone
-  would be wrong. The other values are only known from their enum names. They're logged so their real
-  meaning can be confirmed before acting on them.
-- If the phone reconnects while the car stays at 5, the watcher disconnects it again, at most every 30 s.
-- Once the car is unlocked after a walk-away disconnect, the watcher reconnects the phone. Nothing else
+- Locks from outside the car (2, 5, 8, 12) disconnect. Status 15 is the automatic lock while driving,
+  and 10 is the touchscreen lock, which you may use from inside, so "locked" alone would be wrong. Only 5
+  and 15 have been seen in the car; the others are known from their enum names.
+- If the phone reconnects while the car stays locked, the watcher disconnects it again, at most every 30 s.
+- Once the car is unlocked after the watcher's disconnect, the watcher reconnects the phone. Nothing else
   would: the screen only connects the phone at boot, and Screenmate's reconnect-on-unlock didn't fire in
-  testing. Other locks (2, 8, 10, 12) leave the phone as it is.
+  testing. Locks 10 and 15 leave the phone as it is.
 - Disconnects, reconnects and errors are logged to `/data/local/tmp/lockwatch.log`. With the car state
   log on, every change in lock status, gear, power state or phone connection is too, one line each.
   Each line is synced, because the car can cut power without warning. An error is logged once per
@@ -193,7 +193,7 @@ keeps the APK as a run artifact.
 ## Tests
 
 - `test/tech/bitzero/screenmatetweaks/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
-  and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
+  and the disconnect rule: 2, 5, 8 and 12 disconnect, 10 and 15 never do, unknown values do nothing, and retries
   are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on an
   unlocked status), which starts the window keeper redirects (launcher taps and the call screen), and its store format. Compile
   it with `javac -cp <android.jar> -sourcepath src:stubs -d <classes> <the test>`, then run it with

@@ -13,7 +13,7 @@ import java.util.Date;
  * Root daemon, not part of the app process: Switcher.WATCH_SCRIPT runs it with app_process from this APK.
  * Arguments pick the features: "bt" (with "btlog" to log car states), "windows" and "callui".
  * bt: logs every change in the car's lock status, gear, power state and the phone's connection, disconnects
- * the phone (Screenmate's preferred audio source) while the car is walk-away locked, and reconnects it on
+ * the phone (Screenmate's preferred audio source) while the car is locked from outside, and reconnects it on
  * unlock (nothing else does: the screen only connects the phone at boot).
  * windows: WindowKeeper, which makes apps left in freeform reopen in freeform where they were.
  */
@@ -21,7 +21,9 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
     static final String VHAL = "android.hardware.automotive.vehicle.IVehicle/default";
     // VCSEC_vehicleLockStatus itself is not found by get_signal; the ...2 copy read the same values (5, 15).
     static final String LOCK = "VCSEC_vehicleLockStatus2", GEAR = "DI_gear", POWER = "VCFRONT_vehiclePowerState";
-    static final String WALK_AWAY_LOCKED = "5"; // PASSIVE_BLE_LOCKED; 15 (PASSIVE_INTERNAL_LOCKED) is driving
+    // Locked from outside: key card (2), walk-away (5), phone key (8), app over the internet (12).
+    // Not 10 (touchscreen: you may be inside) or 15 (PASSIVE_INTERNAL_LOCKED, the lock while driving).
+    static final java.util.Set<String> DISCONNECT_LOCKS = java.util.Set.of("2", "5", "8", "12");
     // Screenmate's own "unlocked" set (VcsecVehicleLockStatus): NFC, selective, BLE, UI, remote, crash, internal.
     static final java.util.Set<String> UNLOCKED = java.util.Set.of("1", "3", "4", "6", "7", "9", "11", "13", "14");
     static final String WINDOWS_STORE = "/data/local/tmp/windows.txt";
@@ -60,8 +62,8 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     long now = System.currentTimeMillis();
                     String lock = signal(LOCK);
                     // The framework logs every Bluetooth query (it flooded logcat at one per 2 s), so only ask
-                    // when the lock changes, and every RETRY_MS while walk-away locked.
-                    if (!lock.equals(lastLock) || (WALK_AWAY_LOCKED.equals(lock) && now - lastBtCheck >= RETRY_MS)) {
+                    // when the lock changes, and every RETRY_MS while locked from outside.
+                    if (!lock.equals(lastLock) || (DISCONNECT_LOCKS.contains(lock) && now - lastBtCheck >= RETRY_MS)) {
                         phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(adapter);
                         connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
                         lastBtCheck = now;
@@ -74,7 +76,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     if (shouldDisconnect(lock, connected, now - lastDisconnect)) {
                         lastDisconnect = now;
                         Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
-                        log("walk-away locked: disconnect " + phone.getAddress() + " -> " + rc + " (0 = success)");
+                        log("locked (" + lock + "): disconnect " + phone.getAddress() + " -> " + rc + " (0 = success)");
                         if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; }
                     } else if (shouldReconnect(lock, weDisconnected) && phone != null) {
                         weDisconnected = false;
@@ -95,9 +97,9 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         }
     }
 
-    /** Only on walk-away lock, and at most every RETRY_MS so a phone that reconnects is dropped again. */
+    /** Only on a lock from outside, and at most every RETRY_MS so a phone that reconnects is dropped again. */
     static boolean shouldDisconnect(String lock, boolean phoneConnected, long sinceLastMs) {
-        return WALK_AWAY_LOCKED.equals(lock) && phoneConnected && sinceLastMs >= RETRY_MS;
+        return DISCONNECT_LOCKS.contains(lock) && phoneConnected && sinceLastMs >= RETRY_MS;
     }
 
     /** Undo our own disconnect once the car is unlocked; other locks (app, key card) keep it off. */

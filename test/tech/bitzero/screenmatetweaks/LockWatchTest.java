@@ -15,7 +15,8 @@ public class LockWatchTest {
         long retry = LockWatch.RETRY_MS;
         check(LockWatch.shouldDisconnect("5", true, retry), "walk-away locked + connected -> disconnect");
         check(!LockWatch.shouldDisconnect("15", true, retry), "driving lock (15) never disconnects");
-        check(!LockWatch.shouldDisconnect("2", true, retry), "other locks are only logged for now");
+        for (String l : new String[]{"2", "8", "12"}) check(LockWatch.shouldDisconnect(l, true, retry), "lock " + l + " from outside -> disconnect");
+        check(!LockWatch.shouldDisconnect("10", true, retry), "touchscreen lock (10) never disconnects");
         check(!LockWatch.shouldDisconnect("5", false, retry), "nothing to do when the phone is off");
         check(!LockWatch.shouldDisconnect("5", true, retry - 1), "rate-limited between attempts");
         check(!LockWatch.shouldDisconnect("?", true, retry), "unknown lock state does nothing");

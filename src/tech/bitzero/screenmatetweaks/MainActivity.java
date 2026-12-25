@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
 
         root.addView(heading("Screenmate fixes"));
         root.addView(feature("lockwatch", "Phone Bluetooth",
-                "Disconnect my phone's Bluetooth when the car walk-away locks, and reconnect it on unlock\n"
+                "Disconnect my phone's Bluetooth when the car is locked from outside, and reconnect it on unlock\n"
                 + "The screen only connects the phone at boot, so it otherwise stays connected until the car sleeps."));
         stateLog = feature("lockwatchlog", "Car state log", "Log car states\n"
                 + "Every change in lock status, gear, power state and the phone's connection, one line each, to "
