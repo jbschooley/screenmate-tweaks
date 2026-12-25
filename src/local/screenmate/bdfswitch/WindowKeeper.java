@@ -33,6 +33,11 @@ import java.util.concurrent.Executors;
 final class WindowKeeper extends IActivityController.Stub {
     static final int FREEFORM = 5, ACTIVITY_TYPE_STANDARD = 1;
     static final long OWN_LAUNCH_MS = 5000;
+    // The call screen is started by the dialer (InCallActivity.getIntent: MAIN, no category), not a launcher.
+    // Its extras are lost in the relaunch: show_dialpad (keypad on return), new_outgoing_call (dismiss the
+    // keyguard; drop a call with no valid account) and for_full_screen_intent (a no-op in this build).
+    static final String CALL_SCREEN = "com.android.dialer/com.android.incallui.InCallActivity";
+    static final int CALL_SCREEN_FLAGS = 0x10040000; // NEW_TASK | NO_USER_ACTION, as getIntent sets
 
     // component (flattenToShortString) -> {left, top, right, bottom}; present = left in freeform.
     final Map<String, int[]> freeform = new ConcurrentHashMap<>();
@@ -69,7 +74,7 @@ final class WindowKeeper extends IActivityController.Stub {
                 return true;
             }
             int[] b = freeform.get(key);
-            if (!shouldRedirect(intent.getAction(), intent.getCategories(), intent.getData(), b)) return true;
+            if (!shouldRedirect(key, intent.getAction(), intent.getCategories(), intent.getData(), b)) return true;
             ownLaunch = key;
             ownLaunchAt = SystemClock.uptimeMillis();
             launcher.execute(() -> relaunch(c, b));
@@ -87,18 +92,20 @@ final class WindowKeeper extends IActivityController.Stub {
     @Override public int systemNotResponding(String msg) { return -1; }
 
     /**
-     * Only plain launcher taps: their filter-only intent (the controller never sees extras) can be
-     * rebuilt exactly. Anything else, such as a notification or a deep link, goes through untouched.
+     * Only plain launcher taps, whose filter-only intent (the controller never sees extras) can be
+     * rebuilt exactly, and the call screen. Anything else, such as a deep link, goes through untouched.
      */
-    static boolean shouldRedirect(String action, Set<String> categories, Uri data, int[] bounds) {
+    static boolean shouldRedirect(String component, String action, Set<String> categories, Uri data, int[] bounds) {
         return bounds != null && Intent.ACTION_MAIN.equals(action) && data == null
-                && categories != null && categories.contains(Intent.CATEGORY_LAUNCHER);
+                && (CALL_SCREEN.equals(component) || categories != null && categories.contains(Intent.CATEGORY_LAUNCHER));
     }
 
     private void relaunch(ComponentName c, int[] b) {
-        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         String key = c.flattenToShortString();
+        Intent i = CALL_SCREEN.equals(key)
+                ? new Intent(Intent.ACTION_MAIN).setComponent(c).addFlags(CALL_SCREEN_FLAGS)
+                : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(c)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
             ActivityOptions o = ActivityOptions.makeBasic().setLaunchBounds(new Rect(b[0], b[1], b[2], b[3]));
             ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class).invoke(o, FREEFORM);

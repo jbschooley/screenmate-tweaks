@@ -29,10 +29,14 @@ public class LockWatchTest {
 
         java.util.Set<String> launcher = java.util.Set.of("android.intent.category.LAUNCHER");
         int[] b = {10, 20, 30, 40};
-        check(WindowKeeper.shouldRedirect("android.intent.action.MAIN", launcher, null, b), "launcher tap on a freeform app");
-        check(!WindowKeeper.shouldRedirect("android.intent.action.MAIN", launcher, null, null), "apps not left in freeform open normally");
-        check(!WindowKeeper.shouldRedirect("android.intent.action.VIEW", launcher, null, b), "other actions untouched");
-        check(!WindowKeeper.shouldRedirect("android.intent.action.MAIN", null, null, b), "no launcher category untouched");
+        check(WindowKeeper.shouldRedirect("a/.B", "android.intent.action.MAIN", launcher, null, b), "launcher tap on a freeform app");
+        check(!WindowKeeper.shouldRedirect("a/.B", "android.intent.action.MAIN", launcher, null, null), "apps not left in freeform open normally");
+        check(!WindowKeeper.shouldRedirect("a/.B", "android.intent.action.VIEW", launcher, null, b), "other actions untouched");
+        check(!WindowKeeper.shouldRedirect("a/.B", "android.intent.action.MAIN", null, null, b), "no launcher category untouched");
+        String call = WindowKeeper.CALL_SCREEN;
+        check(WindowKeeper.shouldRedirect(call, "android.intent.action.MAIN", null, null, b), "call screen left in freeform");
+        check(!WindowKeeper.shouldRedirect(call, "android.intent.action.MAIN", null, null, null), "call screen not left in freeform");
+        check(!WindowKeeper.shouldRedirect(call, "android.intent.action.VIEW", null, null, b), "call screen, other action untouched");
 
         String store = "dev.local.v2xcapture/.MainActivity 811 43 1850 572\ngarbage line\nbad/.X 1 2 three 4\n";
         java.util.Map<String, int[]> m = WindowKeeper.parse(store);

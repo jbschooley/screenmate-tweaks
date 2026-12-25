@@ -61,7 +61,8 @@ public class MainActivity extends Activity {
         root.addView(feature("windows", pad, "Freeform windows",
                 "Reopen apps I left in freeform in freeform, where they were\n"
                 + "Android on this screen saves window positions but never applies them. Apps opened from the "
-                + "launcher are reopened with their last freeform position; fullscreen apps are left alone."));
+                + "launcher, and the call screen, are reopened with their last freeform position; fullscreen apps "
+                + "are left alone."));
 
         log = new TextView(this);
         log.setTextIsSelectable(true);

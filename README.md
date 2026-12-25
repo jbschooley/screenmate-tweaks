@@ -67,8 +67,13 @@ domain). The app contains a minimal adb client (`Adb.java`) that connects to the
     fullscreen task forgets them. They're kept in `/data/local/tmp/windows.txt`.
   - When a launcher-style start (`MAIN` + `LAUNCHER`, no data) begins for a remembered component, it
     aborts that start and relaunches the app itself with freeform mode and the saved bounds.
-- Only launcher-style starts are redirected. An app started by component name from another app opens
-  the way Android would open it.
+- The call screen (`com.android.dialer/com.android.incallui.InCallActivity`) is redirected too. The
+  dialer starts it itself, not through a launcher. The controller never sees a start's extras, so the
+  relaunch drops them: the keypad request when returning to a call, the new-outgoing-call flag (it
+  dismisses the keyguard and drops a call that has no valid account), and the full-screen-notification
+  flag (a no-op in this build).
+- No other start is redirected. An app started by component name from another app opens the way
+  Android would open it.
 - If the daemon dies, Android drops the controller and launches behave as normal again.
 
 ## Switches and Bluetooth watcher modes
@@ -145,7 +150,7 @@ not in this repository.
 - `test/local/screenmate/bdfswitch/LockWatchTest.java` runs on a plain JVM. It checks signal parsing
   and the disconnect rule: only 5 disconnects, 15 never does, unknown values do nothing, and retries
   are rate-limited. It also checks the reconnect rule (only after our own disconnect, only on an
-  unlocked status), which starts the window keeper redirects, and its store format. Compile
+  unlocked status), which starts the window keeper redirects (launcher taps and the call screen), and its store format. Compile
   `stubs/`, `src/` and the test together, then run it with
   `java -cp <classes>:<android.jar> local.screenmate.bdfswitch.LockWatchTest`.
 - `test/local/screenmate/bdfswitch/DetachTest.java` runs against a device. It checks that the app's
@@ -219,6 +224,11 @@ Tested with the display back at its stock fullscreen default, using this app's o
 - Settings in its two-pane layout once didn't record a resize; a fresh Settings window did.
 - **Not yet verified:** taps from Screenmate's own dock or launcher (only `am start` was used), whether
   the redirect is visible, and other apps.
+- Call screen: a start made the way the dialer makes it was cancelled (`result code=102`) and reopened
+  at the saved 50,86–523,971 (`result code=0`). With no call in progress, the window then closed itself.
+- In the car, incoming calls and calls started from the phone opened the call screen in freeform.
+  **Not yet verified:** a call started from the screen.
+- Android's minimum freeform size (220 dp, 330 px on this screen) limits how small the call window gets.
 
 ## Stop or remove
 
