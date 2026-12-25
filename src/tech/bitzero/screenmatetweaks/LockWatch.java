@@ -98,7 +98,11 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                     boolean changed = powerTrigger ? !power.equals(lastPower) : !lock.equals(lastLock);
                     if (changed || (off && now - lastBtCheck >= RETRY_MS)) {
                         phone = (BluetoothDevice) BluetoothAdapter.class.getMethod("getPreferredAudioSource").invoke(adapter);
-                        connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
+                        // isConnected() is only the bare link, which the phone keeps bringing back while it's in
+                        // range (seen every 30 s after a power-off disconnect, no profiles on it); only audio or
+                        // calls count as connected.
+                        connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone)
+                                && phoneProfilesUp(adapter);
                         lastBtCheck = now;
                     }
                     lastLock = lock;
@@ -153,6 +157,12 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
 
     static boolean shouldReconnect(boolean on, boolean weDisconnected) {
         return weDisconnected && on;
+    }
+
+    /** Audio (A2DP sink, 11) or calls (HFP client, 16) up with any phone; the car's own link uses other profiles. */
+    static boolean phoneProfilesUp(BluetoothAdapter a) {
+        return a.getProfileConnectionState(11) == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+                || a.getProfileConnectionState(16) == android.bluetooth.BluetoothProfile.STATE_CONNECTED;
     }
 
     static boolean readFlag(java.nio.channels.FileChannel c) throws java.io.IOException {
