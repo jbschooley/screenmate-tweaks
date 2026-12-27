@@ -201,4 +201,42 @@ final class Switcher {
                 + "grep -q ' /vendor/firmware_mnt/image/bdwlan.bin ' /proc/mounts && echo 'overlay: mounted' || echo 'overlay: none (stock)'",
                 authWaitMs);
     }
+
+    /** Full diagnostic snapshot (watcher process, app-ops, settings, lockwatch.log, app logcat) for bug reports. */
+    static String diagnostics(Context c, int authWaitMs) throws Exception {
+        String ver = "?";
+        try {
+            android.content.pm.PackageInfo pi = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            ver = pi.versionName + " (" + pi.getLongVersionCode() + ")";
+        } catch (Exception ignored) { }
+        int userId = android.os.Process.myUid() / 100000;
+        String pkg = c.getPackageName();
+        String header = "=== Screenmate Tweaks " + ver + " ===\n"
+                + "Configured features: " + (features(c).isEmpty() ? "(none)" : features(c)) + "\n"
+                + "Wi-Fi BDF: " + saved(c) + ", country: " + (country(c).isEmpty() ? "(auto)" : country(c)) + "\n";
+        String body = shell(c,
+                "echo 'OS: '$(getprop ro.build.display.id)' / '$(getprop ro.build.fingerprint); "
+                + "echo '--- Watcher process ---'; "
+                + "ps -A -o PID,UID,ARGS 2>/dev/null | grep '[a-z][.]LockWatch' || echo '(not running)'; "
+                + "echo '--- App-ops (user " + userId + ") ---'; "
+                + "for op in MANAGE_ONGOING_CALLS SYSTEM_ALERT_WINDOW; do "
+                + "echo \"$op: $(appops get --user " + userId + " " + pkg + " $op 2>&1 | tr '\\n' ' ')\"; done; "
+                + "echo '--- btstate / windows ---'; "
+                + "echo \"btstate: $(cat " + DIR + "/btstate.txt 2>/dev/null || echo none)\"; "
+                + "cat " + DIR + "/windows.txt 2>/dev/null || echo '(no freeform windows saved)'; "
+                + "echo '--- lockwatch.log (last 120 lines) ---'; "
+                + "tail -n 120 " + DIR + "/lockwatch.log 2>/dev/null || echo '(no lockwatch.log)'; "
+                + "echo '--- logcat (tweaks, last 40 lines) ---'; "
+                + "logcat -d -v time -s tweaks:V 2>/dev/null | tail -n 40",
+                authWaitMs);
+        return header + body;
+    }
+
+    /** Saves the diagnostic text to /sdcard/Download so users without a share target can still pull it. */
+    static String saveDiagnostics(Context c, String text, int authWaitMs) throws Exception {
+        String b64 = Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
+        String out = "/sdcard/Download/screenmate-tweaks-log.txt";
+        return shell(c, "mkdir -p /sdcard/Download && echo " + b64 + " | base64 -d > " + out
+                + " && echo 'Saved to " + out + "'", authWaitMs);
+    }
 }

@@ -67,6 +67,11 @@ public class LockWatchTest {
         check(WindowKeeper.shouldRedirect(call, "android.intent.action.MAIN", null, null, b), "call screen left in freeform");
         check(!WindowKeeper.shouldRedirect(call, "android.intent.action.MAIN", null, null, null), "call screen not left in freeform");
         check(!WindowKeeper.shouldRedirect(call, "android.intent.action.VIEW", null, null, b), "call screen, other action untouched");
+        check(WindowKeeper.isCallScreen(call), "stock InCallActivity");
+        check(WindowKeeper.isCallScreen(WindowKeeper.CALL_PENDING), "stock CallPendingActivity");
+        check(WindowKeeper.isCallScreen("com.google.android.dialer/com.android.incallui.InCallActivity"), "google dialer InCallActivity");
+        check(!WindowKeeper.isCallScreen("com.android.dialer/.main.impl.MainActivity"), "dialer main activity is not call screen");
+        check(!WindowKeeper.isCallScreen(null), "null is not call screen");
 
         String store = "dev.local.v2xcapture/.MainActivity 811 43 1850 572\ngarbage line\nbad/.X 1 2 three 4\n";
         java.util.Map<String, int[]> m = WindowKeeper.parse(store);

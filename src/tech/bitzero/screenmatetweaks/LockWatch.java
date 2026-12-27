@@ -58,7 +58,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         String connectMode = option(features, "connect=", CONNECT_MODES), disconnectMode = option(features, "disconnect=", DISCONNECT_MODES);
         boolean retry = features.contains("btretry");
         CarEvents events = null;
-        String last = null, lastError = null, lastCar = null, subscribeError = null;
+        String last = null, lastError = null, lastCar = null, subscribeError = null, lastBtSummary = null;
         long lastDisconnect = 0, lastAttempt = 0, lastBtCheck = 0, lastSubscribe = 0;
         boolean weDisconnected = bt && readFlag(btState), connected = false;
         java.util.Map<Integer, String> prev = new java.util.HashMap<>(); // last tick's values, for "just opened" edges
@@ -99,9 +99,20 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         // isConnected() is only the bare link, which the phone keeps bringing back while it's in
                         // range (seen every 30 s after a power-off disconnect, no profiles on it); only audio or
                         // calls count as connected.
-                        connected = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone)
-                                && phoneProfilesUp(adapter);
+                        boolean linkUp = phone != null && (Boolean) BluetoothDevice.class.getMethod("isConnected").invoke(phone);
+                        int a2dp = adapter.getProfileConnectionState(11);
+                        int hfp = adapter.getProfileConnectionState(16);
+                        connected = linkUp && (a2dp == android.bluetooth.BluetoothProfile.STATE_CONNECTED
+                                || hfp == android.bluetooth.BluetoothProfile.STATE_CONNECTED);
                         lastBtCheck = now;
+                        String btSummary = "bt: phone=" + (phone == null ? "none" : phone.getAddress())
+                                + " link=" + linkUp + " a2dp=" + a2dp + " hfp=" + hfp
+                                + " connected=" + connected + " leave=" + leave + " arrive=" + arrive
+                                + " weDisconnected=" + weDisconnected;
+                        if (!btSummary.equals(lastBtSummary)) {
+                            log(btSummary + " (" + describe(car) + ")");
+                            lastBtSummary = btSummary;
+                        }
                         if (connected && weDisconnected) { // by us or anyone else: our disconnect is undone
                             weDisconnected = false;
                             saveFlag(btState, false);

@@ -1,6 +1,9 @@
 package tech.bitzero.screenmatetweaks;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -8,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     // Short notes from the 2026-12-24 garage tests (see NOTES.md); shown next to each choice.
@@ -21,7 +25,8 @@ public class MainActivity extends Activity {
 
     private Spinner file;
     private Button apply;
-    private TextView fixStatus, log;
+    private TextView fixStatus, log, diagLog;
+    private String lastDiag = "";
     private android.widget.Switch stateLog, retry;
     private final java.util.List<Spinner> btModes = new java.util.ArrayList<>();
     // Same order as LockWatch.CONNECT_MODES and DISCONNECT_MODES.
@@ -136,6 +141,34 @@ public class MainActivity extends Activity {
             background(countryStatus, () -> show(countryStatus, Switcher.setCountry(this, cc, AUTH_WAIT_MS).trim()));
         });
 
+        TextView diag = heading("Diagnostics & log");
+        diag.setPadding(0, 2 * pad, 0, 0);
+        root.addView(diag);
+        TextView diagNote = new TextView(this);
+        diagNote.setText("Shows watcher status, app permissions, car/Bluetooth events, and call overlay logs.");
+        diagNote.setTextSize(16);
+        root.addView(diagNote);
+        LinearLayout diagButtons = new LinearLayout(this);
+        diagButtons.setOrientation(LinearLayout.HORIZONTAL);
+        Button refreshDiag = new Button(this);
+        refreshDiag.setText("Refresh log");
+        refreshDiag.setOnClickListener(v -> refreshDiagnostics());
+        Button copyDiag = new Button(this);
+        copyDiag.setText("Copy log");
+        copyDiag.setOnClickListener(v -> copyDiagnostics());
+        Button shareDiag = new Button(this);
+        shareDiag.setText("Share / Save log");
+        shareDiag.setOnClickListener(v -> shareDiagnostics());
+        diagButtons.addView(refreshDiag);
+        diagButtons.addView(copyDiag);
+        diagButtons.addView(shareDiag);
+        root.addView(diagButtons);
+        diagLog = new TextView(this);
+        diagLog.setTextIsSelectable(true);
+        diagLog.setTypeface(android.graphics.Typeface.MONOSPACE);
+        diagLog.setTextSize(12);
+        root.addView(diagLog);
+
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
@@ -203,6 +236,52 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         background(log, () -> show(log, Switcher.status(this, AUTH_WAIT_MS)));
+        refreshDiagnostics();
+    }
+
+    private void refreshDiagnostics() {
+        show(diagLog, "Loading diagnostics …");
+        background(diagLog, () -> {
+            String text = Switcher.diagnostics(this, AUTH_WAIT_MS);
+            lastDiag = text;
+            show(diagLog, text);
+        });
+    }
+
+    private void copyDiagnostics() {
+        if (lastDiag.isEmpty()) {
+            Toast.makeText(this, "Tap Refresh log first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("Screenmate Tweaks log", lastDiag));
+            Toast.makeText(this, "Log copied to clipboard", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void shareDiagnostics() {
+        show(diagLog, "Collecting & saving diagnostics …");
+        background(diagLog, () -> {
+            String text = Switcher.diagnostics(this, AUTH_WAIT_MS);
+            lastDiag = text;
+            String savedMsg = "";
+            try {
+                savedMsg = Switcher.saveDiagnostics(this, text, 0).trim() + "\n\n";
+            } catch (Exception ignored) { }
+            show(diagLog, savedMsg + text);
+            runOnUiThread(() -> {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, "Screenmate Tweaks log");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                try {
+                    startActivity(Intent.createChooser(send, "Share diagnostic log"));
+                } catch (Exception e) {
+                    Toast.makeText(this, "No share app found; saved to /sdcard/Download/", Toast.LENGTH_LONG).show();
+                }
+            });
+        });
     }
 
     private void applySelected() {

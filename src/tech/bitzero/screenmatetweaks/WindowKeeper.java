@@ -37,6 +37,7 @@ final class WindowKeeper extends IActivityController.Stub {
     // Its extras are lost in the relaunch: show_dialpad (keypad on return), new_outgoing_call (dismiss the
     // keyguard; drop a call with no valid account) and for_full_screen_intent (a no-op in this build).
     static final String CALL_SCREEN = "com.android.dialer/com.android.incallui.InCallActivity";
+    static final String CALL_PENDING = "com.android.dialer/com.android.incallui.callpending.CallPendingActivity";
     static final int CALL_SCREEN_FLAGS = 0x10040000; // NEW_TASK | NO_USER_ACTION, as getIntent sets
     // The call overlay's request for the full call screen (see ShowCallScreen).
     static final String SHOW_CALL_SCREEN = "tech.bitzero.screenmatetweaks/.ShowCallScreen";
@@ -65,8 +66,20 @@ final class WindowKeeper extends IActivityController.Stub {
         startActivityAsUser = find(atm, "startActivityAsUser", 12);
         user = (Integer) Class.forName("android.app.ActivityManager").getMethod("getCurrentUser").invoke(null);
         freeform.putAll(parse(read()));
-        LockWatch.log("windows: " + freeform.size() + " freeform apps remembered, user " + user);
+        LockWatch.log("windows: " + freeform.size() + " freeform apps remembered, user " + user
+                + ", redirect=" + redirect + ", hideCallScreen=" + hideCallScreen);
         find(atm, "setActivityController", 2).invoke(atm, this, false);
+        LockWatch.log("windows: activity controller installed");
+    }
+
+    static boolean isCallScreen(String key) {
+        return CALL_SCREEN.equals(key) || CALL_PENDING.equals(key)
+                || (key != null && (key.endsWith("/com.android.incallui.InCallActivity")
+                || key.endsWith("/com.android.incallui.callpending.CallPendingActivity")));
+    }
+
+    private void logAsync(String msg) {
+        launcher.execute(() -> LockWatch.log(msg));
     }
 
     // ---- activity controller. system_server calls these holding its global lock: no blocking work,
@@ -75,10 +88,17 @@ final class WindowKeeper extends IActivityController.Stub {
     @Override public boolean activityStarting(Intent intent, String pkg) {
         try {
             ComponentName c = intent.getComponent();
-            if (c == null) return true;
-            String key = c.flattenToShortString();
+            String key = c != null ? c.flattenToShortString() : null;
+            boolean dialerRelated = hideCallScreen && (isCallScreen(key)
+                    || (pkg != null && pkg.contains("dialer"))
+                    || (key != null && key.contains("InCall")));
+            if (key == null) {
+                if (dialerRelated) logAsync("callui: allow (no component) pkg=" + pkg + " action=" + intent.getAction());
+                return true;
+            }
             if (key.equals(ownLaunch) && SystemClock.uptimeMillis() - ownLaunchAt < OWN_LAUNCH_MS) {
                 ownLaunch = null;
+                if (dialerRelated) logAsync("callui: allow (own launch) " + key);
                 return true;
             }
             if (key.equals(SHOW_CALL_SCREEN)) { // the overlay's expand button: open the real one
@@ -86,10 +106,19 @@ final class WindowKeeper extends IActivityController.Stub {
                 int[] cb = redirect ? freeform.get(CALL_SCREEN) : null;
                 ownLaunch = CALL_SCREEN;
                 ownLaunchAt = SystemClock.uptimeMillis();
-                launcher.execute(() -> relaunch(call, cb));
+                launcher.execute(() -> {
+                    LockWatch.log("callui: expand requested -> opening " + CALL_SCREEN);
+                    relaunch(call, cb);
+                });
                 return false;
             }
-            if (hideCallScreen && key.equals(CALL_SCREEN)) return false;
+            if (hideCallScreen && isCallScreen(key)) {
+                logAsync("callui: blocked " + key + " (pkg=" + pkg + ", action=" + intent.getAction() + ")");
+                return false;
+            }
+            if (dialerRelated) {
+                logAsync("callui: allow " + key + " (pkg=" + pkg + ", action=" + intent.getAction() + ")");
+            }
             if (!redirect) return true;
             int[] b = freeform.get(key);
             if (!shouldRedirect(key, intent.getAction(), intent.getCategories(), intent.getData(), b)) return true;

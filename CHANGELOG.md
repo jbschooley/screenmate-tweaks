@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.4 (2026-12-27)
+
+- Call overlay now also blocks `CallPendingActivity` (shown when starting an outgoing call) and matches
+  `InCallActivity` across other dialer packages.
+- Better logging in the watcher: logs dialer/call-screen activity launches (blocked vs. allowed), activity
+  controller startup, and Bluetooth phone/profile/rule state transitions.
+- New "Diagnostics & log" section in the app showing watcher status, app permissions, car/Bluetooth events,
+  and recent logs, with Refresh, Copy, and Share / Save buttons (also saves a copy to
+  `/sdcard/Download/screenmate-tweaks-log.txt`).
+
 ## 1.2.3 (2026-12-25)
 
 - Pick when the Bluetooth watcher disconnects and reconnects your phone, with two new dropdowns. By default
