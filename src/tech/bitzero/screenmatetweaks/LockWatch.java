@@ -42,6 +42,10 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         java.nio.channels.FileChannel btState = bt ? new java.io.RandomAccessFile(BT_STATE, "rw").getChannel() : null;
         // Bluetooth only accepts disconnect() from the active user with BLUETOOTH_PRIVILEGED or the system uid;
         // root (user 0) fails its user check. The log fd was opened by the root shell, so it stays writable.
+        if (Os.getuid() != 0) {
+            log("ERROR: watcher needs root (uid 0), got uid " + Os.getuid());
+            System.exit(1);
+        }
         Os.setgid(1000);
         Os.setuid(1000);
         log("started, uid " + Os.getuid() + ", features " + features);
@@ -60,8 +64,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
         CarEvents events = null;
         String last = null, lastError = null, lastCar = null, subscribeError = null, lastBtSummary = null;
         long lastDisconnect = 0, lastAttempt = 0, lastBtCheck = 0, lastSubscribe = 0;
-        boolean weDisconnected = bt && readFlag(btState), connected = false;
-        java.util.Map<Integer, String> prev = new java.util.HashMap<>(); // last tick's values, for "just opened" edges
+        boolean weDisconnected = bt && readFlag(btState), connected = false, prevArrive = false;
         BluetoothDevice phone = null;
         if (bt) log("phone Bluetooth: connect " + connectMode + (retry ? " (retry)" : "") + ", disconnect " + disconnectMode);
         while (true) {
@@ -130,7 +133,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         Object rc = BluetoothDevice.class.getMethod("disconnect").invoke(phone);
                         log("disconnect (" + disconnectMode + ", " + describe(car) + "): " + phone.getAddress() + " -> " + rc + " (0 = success)");
                         if (Integer.valueOf(0).equals(rc)) { weDisconnected = true; connected = false; saveFlag(btState, true); }
-                    } else if (shouldAttempt(arrive, shouldConnect(connectMode, prev), weDisconnected, connected, retry, now - lastAttempt)
+                    } else if (shouldAttempt(arrive, prevArrive, weDisconnected, connected, retry, now - lastAttempt)
                             && phone != null) {
                         // One try per arrival (or every RETRY_MS with retry on); the flag stays until the phone is
                         // up, so a failed try (phone out of range) gets another go at the next arrival.
@@ -139,7 +142,7 @@ public final class LockWatch { // public: app_process invokes main() by reflecti
                         log("connect (" + connectMode + ", " + describe(car) + "): " + phone.getAddress() + " -> "
                                 + BluetoothDevice.class.getMethod("connect").invoke(phone) + " (0 = success)");
                     }
-                    prev = car;
+                    prevArrive = arrive;
                 }
                 if (keeper != null) keeper.poll();
                 lastError = null;

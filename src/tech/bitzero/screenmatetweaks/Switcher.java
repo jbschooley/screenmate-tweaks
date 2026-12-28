@@ -72,9 +72,17 @@ final class Switcher {
             flock -n 9 9>&9 || exit 0
             echo $$ > /data/local/tmp/lockwatch.pid
             while true; do
-              APK=$(pm path tech.bitzero.screenmatetweaks | sed -n 's/^package://p' | head -1)
-              app_process -cp "$APK" / tech.bitzero.screenmatetweaks.LockWatch "$@"
-              echo "$(date '+%m-%d %T') watcher exited ($?), restarting in 10 s"
+              APK=""
+              for u in 10 0; do
+                APK=$(pm path --user $u tech.bitzero.screenmatetweaks 2>/dev/null | sed -n 's/^package://p' | head -1)
+                [ -n "$APK" ] && break
+              done
+              if [ -z "$APK" ]; then
+                echo "$(date '+%m-%d %T') ERROR: APK path not found for tech.bitzero.screenmatetweaks (checked users 10, 0)"
+              else
+                app_process -cp "$APK" / tech.bitzero.screenmatetweaks.LockWatch "$@"
+                echo "$(date '+%m-%d %T') watcher exited ($?), restarting in 10 s"
+              fi
               sleep 10
             done
             """;
@@ -105,9 +113,15 @@ final class Switcher {
      */
     static String startWatch(Context c, int authWaitMs) throws Exception {
         String f = features(c);
-        String mode = prefs(c).getBoolean("calloverlay", false) ? "allow" : "default";
+        boolean callOn = prefs(c).getBoolean("calloverlay", false);
+        String mode = callOn ? "allow" : "default";
+        int userId = android.os.Process.myUid() / 100000;
+        String pkg = c.getPackageName();
+        String listener = pkg + "/" + pkg + ".CallNotifListener";
         String ops = "for op in MANAGE_ONGOING_CALLS SYSTEM_ALERT_WINDOW; do appops set --user "
-                + android.os.Process.myUid() / 100000 + " " + c.getPackageName() + " $op " + mode + "; done; ";
+                + userId + " " + pkg + " $op " + mode + "; done; "
+                + "cmd notification " + (callOn ? "allow_listener " : "disallow_listener ")
+                + listener + " " + userId + " 2>/dev/null; ";
         return shell(c, ops + STOP_WATCH + (f.isEmpty() ? "echo stopped"
                 : detachedCommand(WATCH_SCRIPT, DIR + "/lockwatch.sh", f, "/dev/null")), authWaitMs);
     }
@@ -119,6 +133,28 @@ final class Switcher {
     /** Two letters, "00" (world mode), or empty to stop forcing one. Checked because it goes into a root shell. */
     static boolean validCountry(String cc) {
         return cc.matches("[A-Z]{2}|00|");
+    }
+
+    static String ttl(Context c) {
+        return prefs(c).getString("ttl", "");
+    }
+
+    /** Empty (default 64) or 1..255. Checked because it goes into a root shell. */
+    static boolean validTtl(String s) {
+        if (s.isEmpty()) return true;
+        if (!s.matches("[0-9]{1,3}")) return false;
+        int n = Integer.parseInt(s);
+        return n >= 1 && n <= 255;
+    }
+
+    /** Sets IPv4 default TTL and IPv6 hop_limit on all interfaces (empty resets to 64). In-memory only; re-applied at boot. */
+    static String setTtl(Context c, String ttl, int authWaitMs) throws Exception {
+        if (!validTtl(ttl)) throw new IllegalArgumentException("bad ttl " + ttl);
+        String val = ttl.isEmpty() ? "64" : String.valueOf(Integer.parseInt(ttl));
+        return shell(c, "sysctl -w net.ipv4.ip_default_ttl=" + val + " >/dev/null; "
+                + "for f in /proc/sys/net/ipv6/conf/*/hop_limit; do echo " + val + " > \"$f\" 2>/dev/null; done; "
+                + "echo \"TTL: IPv4=$(cat /proc/sys/net/ipv4/ip_default_ttl), "
+                + "IPv6 default=$(cat /proc/sys/net/ipv6/conf/default/hop_limit)\"", authWaitMs);
     }
 
     /**
@@ -213,14 +249,19 @@ final class Switcher {
         String pkg = c.getPackageName();
         String header = "=== Screenmate Tweaks " + ver + " ===\n"
                 + "Configured features: " + (features(c).isEmpty() ? "(none)" : features(c)) + "\n"
-                + "Wi-Fi BDF: " + saved(c) + ", country: " + (country(c).isEmpty() ? "(auto)" : country(c)) + "\n";
+                + "Wi-Fi BDF: " + saved(c) + ", country: " + (country(c).isEmpty() ? "(auto)" : country(c))
+                + ", TTL: " + (ttl(c).isEmpty() ? "(default)" : ttl(c)) + "\n";
         String body = shell(c,
                 "echo 'OS: '$(getprop ro.build.display.id)' / '$(getprop ro.build.fingerprint); "
+                + "echo 'Shell id: '$(id); "
+                + "echo 'APK (u" + userId + "): '$(pm path --user " + userId + " " + pkg + " 2>/dev/null | head -1); "
+                + "echo 'APK (u0): '$(pm path --user 0 " + pkg + " 2>/dev/null | head -1); "
                 + "echo '--- Watcher process ---'; "
                 + "ps -A -o PID,UID,ARGS 2>/dev/null | grep '[a-z][.]LockWatch' || echo '(not running)'; "
                 + "echo '--- App-ops (user " + userId + ") ---'; "
                 + "for op in MANAGE_ONGOING_CALLS SYSTEM_ALERT_WINDOW; do "
                 + "echo \"$op: $(appops get --user " + userId + " " + pkg + " $op 2>&1 | tr '\\n' ' ')\"; done; "
+                + "echo \"notif_listeners: $(settings get --user " + userId + " secure enabled_notification_listeners 2>/dev/null)\"; "
                 + "echo '--- btstate / windows ---'; "
                 + "echo \"btstate: $(cat " + DIR + "/btstate.txt 2>/dev/null || echo none)\"; "
                 + "cat " + DIR + "/windows.txt 2>/dev/null || echo '(no freeform windows saved)'; "

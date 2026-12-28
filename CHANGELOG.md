@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.5 (2026-12-28)
+
+- Fixed: when installed directly on the Screenmate (via Obtainium, browser, or Files — user 10 only, not
+  user 0), `lockwatch.sh` couldn't find the APK and crashed in a loop, breaking both the Bluetooth watcher
+  and call-screen blocking. It now checks user 10 first and falls back to user 0.
+- Fixed: Bluetooth reconnect could be skipped when the driver door opened a moment before the car's power
+  state woke from off (`1` → `2`).
+- Call overlay now also suppresses the stock dialer's incoming-call heads-up notification banner via a
+  notification listener (`phone_incoming_call` channel only; missed calls and voicemails are untouched).
+- New "Default TTL / Hop Limit" setting: override IPv4 default TTL and IPv6 `hop_limit` (1–255, e.g. 65),
+  re-applied at every boot.
+- Diagnostics now also log the shell `id`, per-user APK paths, enabled notification listeners, and a clear
+  error if the watcher isn't started as root.
+
 ## 1.2.4 (2026-12-27)
 
 - Call overlay now also blocks `CallPendingActivity` (shown when starting an outgoing call) and matches

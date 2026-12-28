@@ -141,6 +141,35 @@ public class MainActivity extends Activity {
             background(countryStatus, () -> show(countryStatus, Switcher.setCountry(this, cc, AUTH_WAIT_MS).trim()));
         });
 
+        TextView ttlHeading = heading("Default TTL / Hop Limit");
+        ttlHeading.setPadding(0, 2 * pad, 0, 0);
+        root.addView(ttlHeading);
+        TextView ttlNote = new TextView(this);
+        ttlNote.setText("Override IPv4 default TTL and IPv6 hop_limit on all interfaces (1–255, e.g. 65), or leave "
+                + "empty for stock (64). Re-applied after every boot.");
+        ttlNote.setTextSize(16);
+        root.addView(ttlNote);
+        android.widget.EditText ttlInput = new android.widget.EditText(this);
+        ttlInput.setSingleLine();
+        ttlInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        ttlInput.setHint("64 (default)");
+        ttlInput.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
+        ttlInput.setText(Switcher.ttl(this));
+        root.addView(ttlInput);
+        Button setTtl = new Button(this);
+        setTtl.setText("Set");
+        root.addView(setTtl);
+        TextView ttlStatus = new TextView(this);
+        ttlStatus.setTextIsSelectable(true);
+        root.addView(ttlStatus);
+        setTtl.setOnClickListener(v -> {
+            String val = ttlInput.getText().toString().trim();
+            if (!Switcher.validTtl(val)) { ttlStatus.setText("Use a number from 1 to 255, or leave it empty."); return; }
+            Switcher.prefs(this).edit().putString("ttl", val).apply();
+            show(ttlStatus, "Setting TTL …");
+            background(ttlStatus, () -> show(ttlStatus, Switcher.setTtl(this, val, AUTH_WAIT_MS).trim()));
+        });
+
         TextView diag = heading("Diagnostics & log");
         diag.setPadding(0, 2 * pad, 0, 0);
         root.addView(diag);

@@ -20,6 +20,10 @@
             android:permission="android.permission.BIND_INCALL_SERVICE">
             <intent-filter><action android:name="android.telecom.InCallService" /></intent-filter>
         </service>
+        <service android:name=".CallNotifListener" android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <activity android:name=".ShowCallScreen" android:exported="false" android:excludeFromRecents="true"
             android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
         <receiver android:name=".BootReceiver" android:exported="true">

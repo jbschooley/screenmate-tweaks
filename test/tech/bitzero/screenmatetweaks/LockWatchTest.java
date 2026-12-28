@@ -51,6 +51,15 @@ public class LockWatchTest {
         check(!LockWatch.shouldAttempt(true, false, false, false, false, 0), "never connects a phone we didn't disconnect");
         check(!LockWatch.shouldAttempt(true, false, true, true, false, 0), "already connected");
         check(!LockWatch.shouldAttempt(false, false, true, false, true, r), "no arrival, no try");
+        // Regression (2026-12-28 08:54:36): driver door opens while power is still 1 (leave=true -> arrive=false),
+        // then power flips to 2 (leave=false -> arrive=true). Using prevArrive (false) ensures we still connect.
+        var doorBeforeWake = car("1", "4", "1", "0", "0", "0");
+        boolean leave1 = LockWatch.shouldDisconnect("either", doorBeforeWake);
+        boolean arrive1 = LockWatch.shouldConnect("driverdoor", doorBeforeWake) && !leave1;
+        boolean leave2 = LockWatch.shouldDisconnect("either", doorOpen);
+        boolean arrive2 = LockWatch.shouldConnect("driverdoor", doorOpen) && !leave2;
+        check(!arrive1 && arrive2 && LockWatch.shouldAttempt(arrive2, arrive1, true, false, false, 0),
+                "door opening before power wakes still triggers connect once car wakes");
 
         check(LockWatch.option(java.util.List.of("bt", "connect=wake"), "connect=", LockWatch.CONNECT_MODES).equals("wake"), "option");
         check(LockWatch.option(java.util.List.of("connect=rm -rf"), "connect=", LockWatch.CONNECT_MODES).equals("driverdoor"),
@@ -72,6 +81,10 @@ public class LockWatchTest {
         check(WindowKeeper.isCallScreen("com.google.android.dialer/com.android.incallui.InCallActivity"), "google dialer InCallActivity");
         check(!WindowKeeper.isCallScreen("com.android.dialer/.main.impl.MainActivity"), "dialer main activity is not call screen");
         check(!WindowKeeper.isCallScreen(null), "null is not call screen");
+        check(CallNotifListener.shouldSuppress("com.android.dialer", "phone_incoming_call"), "suppress incoming call banner");
+        check(!CallNotifListener.shouldSuppress("com.android.dialer", "phone_missed_call"), "keep missed call notifications");
+        check(!CallNotifListener.shouldSuppress("com.android.dialer", "phone_ongoing_call"), "keep ongoing call notifications");
+        check(!CallNotifListener.shouldSuppress("com.other.app", "phone_incoming_call"), "ignore other packages");
 
         String store = "dev.local.v2xcapture/.MainActivity 811 43 1850 572\ngarbage line\nbad/.X 1 2 three 4\n";
         java.util.Map<String, int[]> m = WindowKeeper.parse(store);
@@ -83,6 +96,9 @@ public class LockWatchTest {
         check(Switcher.validCountry("US") && Switcher.validCountry("00") && Switcher.validCountry(""), "valid codes");
         check(!Switcher.validCountry("us") && !Switcher.validCountry("U") && !Switcher.validCountry("USA")
                 && !Switcher.validCountry("U;") && !Switcher.validCountry("US\n"), "rejects anything else");
+        check(Switcher.validTtl("") && Switcher.validTtl("1") && Switcher.validTtl("65") && Switcher.validTtl("255"), "valid TTLs");
+        check(!Switcher.validTtl("0") && !Switcher.validTtl("256") && !Switcher.validTtl("-1")
+                && !Switcher.validTtl("65;id") && !Switcher.validTtl("abc"), "rejects bad TTLs");
         System.out.println("LockWatchTest OK");
     }
 

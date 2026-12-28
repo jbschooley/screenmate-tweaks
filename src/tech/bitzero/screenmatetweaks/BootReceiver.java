@@ -16,8 +16,9 @@ public class BootReceiver extends BroadcastReceiver {
         // An update leaves the overlay mounted, and re-applying it would restart the modem for nothing.
         String choice = boot ? Switcher.saved(c) : "stock";
         String country = boot ? Switcher.country(c) : ""; // an update keeps the in-memory override too
+        String ttl = boot ? Switcher.ttl(c) : "";
         boolean watch = !Switcher.features(c).isEmpty();
-        if ("stock".equals(choice) && !watch && country.isEmpty()) return; // nothing to do
+        if ("stock".equals(choice) && !watch && country.isEmpty() && ttl.isEmpty()) return; // nothing to do
         PendingResult done = goAsync();
         new Thread(() -> {
             try {
@@ -27,6 +28,7 @@ public class BootReceiver extends BroadcastReceiver {
                         // Safe to repeat on a retry: it restarts the single daemon instance.
                         if (watch) Log.i("tweaks", "boot watcher: " + Switcher.startWatch(c, 0).trim());
                         if (!country.isEmpty()) Log.i("tweaks", "boot " + Switcher.setCountry(c, country, 0).trim());
+                        if (!ttl.isEmpty()) Log.i("tweaks", "boot " + Switcher.setTtl(c, ttl, 0).trim());
                         // Stock needs no apply: the modem already loaded the stock file at boot.
                         if (!"stock".equals(choice)) {
                             Log.i("tweaks", "boot apply " + choice + ": " + Switcher.startApply(c, choice, 0).trim());
